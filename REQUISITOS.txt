@@ -1,0 +1,34 @@
+============================================================
+REQUISITOS DEL PROYECTO - Demo (Over It)
+============================================================
+
+1. SOFTWARE BASE REQUERIDO EN UN ORDENADOR NUEVO:
+   - Node.js LTS (v20+ / v22+ / v26+) -> https://nodejs.org/
+   - Git para Windows -> https://git-scm.com/
+   - Android Studio (opcional, para emulador local)
+   - Expo Go en celular Android (para pruebas rápidas)
+
+2. DEPENDENCIAS DEL PROYECTO (se instalan con setup.bat o npm install):
+   - expo (~58.1.1)
+   - expo-router (~58.0.34)
+   - react (19.3.0) / react-native (0.88.1)
+   - @expo/ui, expo-constants, expo-device, expo-font, expo-image,
+     expo-linking, expo-splash-screen, expo-status-bar, expo-symbols,
+     expo-system-ui, expo-web-browser, react-native-gesture-handler,
+     react-native-reanimated, react-native-safe-area-context,
+     react-native-screens, react-native-worklets
+   - Dependencias planificadas para Sprints 1-5 (por instalar según avance):
+     * @supabase/supabase-js
+     * @react-native-async-storage/async-storage
+     * expo-haptics
+     * expo-notifications
+     * expo-local-authentication
+     * lucide-react-native
+     * @react-native-community/datetimepicker
+
+3. EXTENSIONES DE EDITOR:
+   - expo.vscode-expo-tools (v1.6.3)
+
+4. INSTALACIÓN AUTOMÁTICA EN OTRO PC:
+   Ejecuta:
+     setup.bat

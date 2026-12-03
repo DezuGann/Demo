@@ -31,7 +31,16 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# Android builds & extensions
+*.apk
+*.aab
+*.vsix
+
+# Windows
+Thumbs.db
 
 # typescript
 *.tsbuildinfo
