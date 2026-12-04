@@ -88,7 +88,7 @@ export default function ProfileScreen() {
 
   const handleResetDemo = async () => {
     await clearAllLocalData();
-    router.replace('/(onboarding)');
+    router.replace('/(onboarding)/welcome');
   };
 
   return (

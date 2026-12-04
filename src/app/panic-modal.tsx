@@ -6,6 +6,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BreathingCircle } from '@/components/BreathingCircle';
+import { BroteMascot } from '@/components/BroteMascot';
 import { getUserProfile } from '@/services/storage';
 import { UserProfile } from '@/types';
 
@@ -51,6 +52,7 @@ export default function PanicModalScreen() {
 
       {phase === 1 && (
         <View style={styles.centerStage}>
+          <BroteMascot mood="calm" size={76} message="Quédate conmigo estos segundos..." />
           <View style={styles.brakeBadge}>
             <Text style={styles.brakeCount}>{brakeSeconds}</Text>
           </View>

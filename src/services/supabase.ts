@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+
 import { MoodJournalEntry, RelapseLog, UserProfile } from '@/types';
 import { getOrCreateLocalUserId } from './storage';
+
+WebBrowser.maybeCompleteAuthSession();
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
@@ -145,4 +151,92 @@ export async function syncMoodEntryToSupabase(entry: MoodJournalEntry): Promise<
   if (error) {
     console.warn('Error guardando entrada emocional en Supabase:', error.message);
   }
+}
+
+export interface GoogleAuthResult {
+  ok: boolean;
+  userId?: string;
+  email?: string;
+  needsSetup?: boolean;
+  error?: string;
+}
+
+/**
+ * Inicia sesión con Google vía Supabase OAuth (soporta Web y Android deep link).
+ */
+export async function signInWithGoogle(): Promise<GoogleAuthResult> {
+  if (!supabase) {
+    return {
+      ok: false,
+      needsSetup: true,
+      error: 'Configura EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY en .env para activar Google Login.',
+    };
+  }
+
+  const redirectTo =
+    Platform.OS === 'web'
+      ? window.location.origin
+      : Linking.createURL('auth/callback');
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      skipBrowserRedirect: Platform.OS !== 'web',
+    },
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  if (Platform.OS !== 'web' && data?.url) {
+    const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (res.type === 'success' && res.url) {
+      const parsed = Linking.parse(res.url);
+      const code = typeof parsed.queryParams?.code === 'string' ? parsed.queryParams.code : null;
+      if (code) {
+        const { data: sessionData, error: exchangeErr } =
+          await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeErr) return { ok: false, error: exchangeErr.message };
+        return {
+          ok: true,
+          userId: sessionData.user?.id,
+          email: sessionData.user?.email,
+        };
+      }
+    }
+    return { ok: false, error: 'Inicio de sesión cancelado.' };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Vincula la cuenta anónima actual con Google conservando el mismo UUID.
+ */
+export async function linkGoogleAccount(): Promise<GoogleAuthResult> {
+  if (!supabase) {
+    return {
+      ok: false,
+      needsSetup: true,
+      error: 'Conecta tu proyecto Supabase en .env para vincular tu cuenta con Google.',
+    };
+  }
+
+  const redirectTo =
+    Platform.OS === 'web'
+      ? window.location.origin
+      : Linking.createURL('auth/callback');
+
+  const { error } = await supabase.auth.linkIdentity({
+    provider: 'google',
+    options: { redirectTo },
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true };
 }

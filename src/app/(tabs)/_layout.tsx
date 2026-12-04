@@ -15,7 +15,10 @@ export default function TabsLayout() {
         },
         tabBarActiveTintColor: '#38BDF8',
         tabBarInactiveTintColor: '#64748B',
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: {
+          fontSize: 9,
+          fontFamily: 'Silkscreen_400Regular',
+        },
       }}>
       <Tabs.Screen
         name="index"

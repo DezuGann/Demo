@@ -5,11 +5,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { getUserProfile } from '@/services/storage';
 
 export default function EntryIndex() {
-  const [target, setTarget] = useState<'/(tabs)' | '/(onboarding)' | null>(null);
+  const [target, setTarget] = useState<'/(tabs)' | '/(onboarding)/welcome' | null>(null);
 
   useEffect(() => {
     getUserProfile().then((profile) => {
-      setTarget(profile ? '/(tabs)' : '/(onboarding)');
+      setTarget(profile ? '/(tabs)' : '/(onboarding)/welcome');
     });
   }, []);
 

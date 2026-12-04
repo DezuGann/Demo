@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BroteMascot } from '@/components/BroteMascot';
 import { NoContactTimer } from '@/components/NoContactTimer';
 import { PROGRAM_30_DAYS } from '@/constants/program30Days';
 import { useNoContactTimer } from '@/hooks/useNoContactTimer';
@@ -148,6 +149,17 @@ export default function HomeScreen() {
             <Text style={styles.greeting}>Hola, {profile?.alias ?? 'Viajero'}</Text>
             <Text style={styles.subGreeting}>Un día a la vez. Estás protegiendo tu calma.</Text>
           </View>
+
+          <BroteMascot
+            compact
+            size={56}
+            mood={timer.days >= 7 ? 'milestone' : 'cheer'}
+            message={
+              isTodayTaskCompleted
+                ? '¡Reto de hoy completado! Sigue cuidando tu paz.'
+                : undefined
+            }
+          />
 
           <NoContactTimer
             timer={timer}
