@@ -1,9 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { UserProfile } from '@/types';
+import { MoodJournalEntry, RelapseLog, UserProfile } from '@/types';
+import { generateUuid } from '@/utils/uuid';
 
 const KEYS = {
   USER_PROFILE: 'overit:user_profile',
   LOCAL_USER_ID: 'overit:local_user_id',
+  RELAPSE_LOGS: 'overit:relapse_logs',
+  COMPLETED_TASKS: 'overit:completed_tasks',
+  MOOD_ENTRIES: 'overit:mood_entries',
 } as const;
 
 export async function getUserProfile(): Promise<UserProfile | null> {
@@ -24,11 +28,67 @@ export async function getOrCreateLocalUserId(): Promise<string> {
   const existing = await AsyncStorage.getItem(KEYS.LOCAL_USER_ID);
   if (existing) return existing;
 
-  const generated = `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const generated = generateUuid();
   await AsyncStorage.setItem(KEYS.LOCAL_USER_ID, generated);
   return generated;
 }
 
+export async function getRelapseLogs(): Promise<RelapseLog[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.RELAPSE_LOGS);
+    return raw ? (JSON.parse(raw) as RelapseLog[]) : [];
+  } catch (error) {
+    console.warn('Error leyendo recaídas locales:', error);
+    return [];
+  }
+}
+
+export async function saveRelapseLog(log: RelapseLog): Promise<void> {
+  const current = await getRelapseLogs();
+  await AsyncStorage.setItem(KEYS.RELAPSE_LOGS, JSON.stringify([log, ...current]));
+}
+
+export async function getCompletedTaskIds(): Promise<number[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.COMPLETED_TASKS);
+    return raw ? (JSON.parse(raw) as number[]) : [];
+  } catch (error) {
+    console.warn('Error leyendo retos completados:', error);
+    return [];
+  }
+}
+
+export async function toggleTaskCompletion(taskId: number): Promise<number[]> {
+  const current = await getCompletedTaskIds();
+  const exists = current.includes(taskId);
+  const updated = exists ? current.filter((id) => id !== taskId) : [...current, taskId];
+  await AsyncStorage.setItem(KEYS.COMPLETED_TASKS, JSON.stringify(updated));
+  return updated;
+}
+
+export async function getMoodEntries(): Promise<MoodJournalEntry[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.MOOD_ENTRIES);
+    return raw ? (JSON.parse(raw) as MoodJournalEntry[]) : [];
+  } catch (error) {
+    console.warn('Error leyendo diario emocional:', error);
+    return [];
+  }
+}
+
+export async function saveMoodEntry(entry: MoodJournalEntry): Promise<MoodJournalEntry[]> {
+  const current = await getMoodEntries();
+  const updated = [entry, ...current];
+  await AsyncStorage.setItem(KEYS.MOOD_ENTRIES, JSON.stringify(updated));
+  return updated;
+}
+
 export async function clearAllLocalData(): Promise<void> {
-  await AsyncStorage.multiRemove([KEYS.USER_PROFILE, KEYS.LOCAL_USER_ID]);
+  await AsyncStorage.multiRemove([
+    KEYS.USER_PROFILE,
+    KEYS.LOCAL_USER_ID,
+    KEYS.RELAPSE_LOGS,
+    KEYS.COMPLETED_TASKS,
+    KEYS.MOOD_ENTRIES,
+  ]);
 }

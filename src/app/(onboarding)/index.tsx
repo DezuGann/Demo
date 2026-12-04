@@ -97,7 +97,12 @@ export default function OnboardingScreen() {
 
   const handleAddReason = () => {
     const trimmed = reasonInput.trim();
-    if (!trimmed) return;
+    if (trimmed.length < 3) return;
+    const exists = reasons.some((r) => r.toLowerCase() === trimmed.toLowerCase());
+    if (exists) {
+      setReasonInput('');
+      return;
+    }
     triggerHaptic();
     setReasons((prev) => [...prev, trimmed]);
     setReasonInput('');
@@ -281,6 +286,12 @@ export default function OnboardingScreen() {
                 </Pressable>
                 <Pressable onPress={() => handleQuickPreset(168)} style={styles.presetChip}>
                   <Text style={styles.presetText}>Hace 1 semana</Text>
+                </Pressable>
+                <Pressable onPress={() => handleQuickPreset(336)} style={styles.presetChip}>
+                  <Text style={styles.presetText}>Hace 14 días</Text>
+                </Pressable>
+                <Pressable onPress={() => handleQuickPreset(720)} style={styles.presetChip}>
+                  <Text style={styles.presetText}>Hace 30 días</Text>
                 </Pressable>
               </View>
             </View>
