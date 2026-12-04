@@ -15,7 +15,9 @@ export function MobileSimulatorWrapper({ children }: MobileSimulatorWrapperProps
     return <>{children}</>;
   }
 
-  if (!__DEV__) {
+  const allowWebSimulator = __DEV__ || process.env.EXPO_PUBLIC_WEB_DEMO === 'true';
+
+  if (!allowWebSimulator) {
     return (
       <View style={styles.blockedContainer}>
         <Text style={styles.blockedTitle}>Aplicación Exclusiva para Android</Text>
