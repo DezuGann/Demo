@@ -1,8 +1,11 @@
+import * as Haptics from 'expo-haptics';
 import { RotateCcw } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { RetroCard, TagChip } from '@/components/ui';
+import { Colors, PIXEL_FONT_BOLD, Radius, Spacing, Typography } from '@/constants/theme';
 import { NoContactTimerState } from '@/hooks/useNoContactTimer';
 
 interface NoContactTimerProps {
@@ -10,8 +13,8 @@ interface NoContactTimerProps {
   onPressRelapse: () => void;
 }
 
-const SIZE = 216;
-const STROKE_WIDTH = 10;
+const SIZE = 208;
+const STROKE_WIDTH = 9;
 const RADIUS = (SIZE - STROKE_WIDTH) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -21,86 +24,88 @@ export function NoContactTimer({ timer, onPressRelapse }: NoContactTimerProps) {
   const strokeDashoffset =
     CIRCUMFERENCE - (CIRCUMFERENCE * Math.min(100, Math.max(0, timer.progressPercent))) / 100;
 
+  const handleRelapsePress = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    onPressRelapse();
+  };
+
   return (
-    <View style={styles.card}>
-      <Text style={styles.eyebrow}>CONTACTO CERO EN VIVO</Text>
+    <RetroCard variant="pixel" padding="lg">
+      <View style={styles.inner}>
+        <TagChip variant="calm" size="sm">
+          CONTACTO CERO EN VIVO
+        </TagChip>
 
-      <View style={styles.ringWrapper}>
-        <Svg
-          width={SIZE}
-          height={SIZE}
-          style={[styles.svg, { transform: [{ rotate: '-90deg' }] }]}>
-          <Circle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
-            r={RADIUS}
-            stroke="#1E293B"
-            strokeWidth={STROKE_WIDTH}
-            fill="none"
-          />
-          <Circle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
-            r={RADIUS}
-            stroke="#38BDF8"
-            strokeWidth={STROKE_WIDTH}
-            strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
-            strokeDashoffset={strokeDashoffset}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </Svg>
+        <View style={styles.ringWrapper}>
+          <Svg
+            width={SIZE}
+            height={SIZE}
+            style={[styles.svg, { transform: [{ rotate: '-90deg' }] }]}>
+            <Circle
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={RADIUS}
+              stroke={Colors.borderSubtle}
+              strokeWidth={STROKE_WIDTH}
+              fill="none"
+            />
+            <Circle
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={RADIUS}
+              stroke={Colors.accentCalm}
+              strokeWidth={STROKE_WIDTH}
+              strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
+              strokeDashoffset={strokeDashoffset}
+              strokeLinecap="round"
+              fill="none"
+            />
+          </Svg>
 
-        <View style={styles.ringCenter}>
-          <Text style={styles.daysNumber}>{timer.days}</Text>
-          <Text style={styles.daysLabel}>{timer.days === 1 ? 'DÍA' : 'DÍAS'}</Text>
-          <Text style={styles.milestoneText}>
-            Meta: {timer.nextMilestoneDays} días ({timer.progressPercent}%)
-          </Text>
+          <View style={styles.ringCenter}>
+            <Text style={styles.daysNumber}>{timer.days}</Text>
+            <Text style={styles.daysLabel}>{timer.days === 1 ? 'DÍA' : 'DÍAS'}</Text>
+            <Text style={styles.milestoneText}>
+              Meta {timer.nextMilestoneDays}d • {timer.progressPercent}%
+            </Text>
+          </View>
         </View>
+
+        <View style={styles.clockRow}>
+          <View style={styles.timeUnit}>
+            <Text style={styles.timeValue}>{pad2(timer.hours)}</Text>
+            <Text style={styles.timeLabel}>HRS</Text>
+          </View>
+          <Text style={styles.colon}>:</Text>
+          <View style={styles.timeUnit}>
+            <Text style={styles.timeValue}>{pad2(timer.minutes)}</Text>
+            <Text style={styles.timeLabel}>MIN</Text>
+          </View>
+          <Text style={styles.colon}>:</Text>
+          <View style={styles.timeUnit}>
+            <Text style={styles.timeValue}>{pad2(timer.seconds)}</Text>
+            <Text style={styles.timeLabel}>SEG</Text>
+          </View>
+        </View>
+
+        <Pressable
+          onPress={handleRelapsePress}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.relapseBtn, pressed && styles.relapsePressed]}>
+          <RotateCcw size={14} color={Colors.textSecondary} />
+          <Text style={styles.relapseText}>Tuve contacto (Reiniciar)</Text>
+        </Pressable>
       </View>
-
-      <View style={styles.clockRow}>
-        <View style={styles.timeUnit}>
-          <Text style={styles.timeValue}>{pad2(timer.hours)}</Text>
-          <Text style={styles.timeLabel}>HRS</Text>
-        </View>
-        <Text style={styles.colon}>:</Text>
-        <View style={styles.timeUnit}>
-          <Text style={styles.timeValue}>{pad2(timer.minutes)}</Text>
-          <Text style={styles.timeLabel}>MIN</Text>
-        </View>
-        <Text style={styles.colon}>:</Text>
-        <View style={styles.timeUnit}>
-          <Text style={styles.timeValue}>{pad2(timer.seconds)}</Text>
-          <Text style={styles.timeLabel}>SEG</Text>
-        </View>
-      </View>
-
-      <Pressable onPress={onPressRelapse} style={styles.relapseBtn}>
-        <RotateCcw size={15} color="#94A3B8" />
-        <Text style={styles.relapseText}>Tuve contacto (Reiniciar)</Text>
-      </Pressable>
-    </View>
+    </RetroCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#111827',
-    borderRadius: 24,
-    paddingVertical: 22,
-    paddingHorizontal: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
+  inner: {
     alignItems: 'center',
-    gap: 16,
-  },
-  eyebrow: {
-    color: '#38BDF8',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.4,
+    gap: Spacing.four,
   },
   ringWrapper: {
     width: SIZE,
@@ -117,69 +122,73 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   daysNumber: {
-    color: '#F8FAFC',
-    fontSize: 52,
-    fontWeight: '800',
-    lineHeight: 56,
+    fontFamily: PIXEL_FONT_BOLD,
+    color: Colors.textPrimary,
+    fontSize: 44,
+    lineHeight: 50,
   },
   daysLabel: {
-    color: '#94A3B8',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 1.5,
+    ...Typography.displayXS,
+    color: Colors.textSecondary,
+    letterSpacing: 1.4,
   },
   milestoneText: {
-    color: '#38BDF8',
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 4,
+    ...Typography.bodyXS,
+    color: Colors.accentWarm,
+    marginTop: Spacing.one,
   },
   clockRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0B1120',
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
+    backgroundColor: Colors.bgBase,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.five,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 12,
+    borderColor: Colors.borderSubtle,
+    gap: Spacing.three,
   },
   timeUnit: {
     alignItems: 'center',
-    minWidth: 46,
+    minWidth: 44,
   },
   timeValue: {
-    color: '#F8FAFC',
-    fontSize: 22,
+    ...Typography.monoLG,
+    fontSize: 20,
+    lineHeight: 24,
     fontWeight: '700',
+    color: Colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   timeLabel: {
-    color: '#64748B',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1,
+    ...Typography.displayXS,
+    fontSize: 9,
+    color: Colors.textMuted,
+    letterSpacing: 0.8,
   },
   colon: {
-    color: '#475569',
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 10,
+    ...Typography.monoLG,
+    color: Colors.textMuted,
+    marginBottom: 12,
   },
   relapseBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: '#1E293B',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.bgElevated,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+  },
+  relapsePressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
   },
   relapseText: {
-    color: '#CBD5E1',
-    fontSize: 13,
-    fontWeight: '500',
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
   },
 });

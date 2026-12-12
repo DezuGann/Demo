@@ -1,5 +1,7 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { Colors } from '@/constants/theme';
 
 interface MobileSimulatorWrapperProps {
   children: React.ReactNode;
@@ -7,10 +9,12 @@ interface MobileSimulatorWrapperProps {
 
 /**
  * Envuelve la aplicación en un marco de teléfono móvil (390x844) únicamente
- * cuando se ejecuta en navegador web durante desarrollo (__DEV__).
- * En producción web muestra un aviso de exclusividad para Android.
+ * en pantallas grandes de escritorio durante desarrollo (__DEV__).
+ * En dispositivos móviles reales (width <= 520) ocupa el 100% de la pantalla.
  */
 export function MobileSimulatorWrapper({ children }: MobileSimulatorWrapperProps) {
+  const { width } = useWindowDimensions();
+
   if (Platform.OS !== 'web') {
     return <>{children}</>;
   }
@@ -28,6 +32,11 @@ export function MobileSimulatorWrapper({ children }: MobileSimulatorWrapperProps
     );
   }
 
+  // Si se abre desde un teléfono real en el navegador, usar pantalla completa
+  if (width <= 520) {
+    return <View style={styles.mobileFullScreen}>{children}</View>;
+  }
+
   return (
     <View style={styles.webBackdrop}>
       <View style={styles.phoneFrame}>
@@ -43,9 +52,15 @@ export function MobileSimulatorWrapper({ children }: MobileSimulatorWrapperProps
 }
 
 const styles = StyleSheet.create({
+  mobileFullScreen: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: Colors.bgBase,
+  },
   webBackdrop: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: Colors.bgBase,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
@@ -56,7 +71,7 @@ const styles = StyleSheet.create({
     maxHeight: '95%',
     borderRadius: 42,
     borderWidth: 8,
-    borderColor: '#1E293B',
+    borderColor: Colors.borderAccent,
     backgroundColor: '#000000',
     overflow: 'hidden',
     shadowColor: '#000',

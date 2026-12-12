@@ -1,14 +1,21 @@
+import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+
 /**
- * Learn more about light and dark modes:
- * https://docs.expo.dev/guides/color-schemes/
+ * Exposes the full Over It design system tokens.
+ * The app operates in a single cozy nocturnal theme.
  */
-
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-
 export function useTheme() {
-  const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? 'dark' : 'light';
-
-  return Colors[theme];
+  return {
+    colors: Colors,
+    typography: Typography,
+    spacing: Spacing,
+    radius: Radius,
+    shadows: Shadows,
+    // Legacy aliases for backwards compatibility
+    text: Colors.textPrimary,
+    background: Colors.bgBase,
+    backgroundElement: Colors.bgSurface,
+    backgroundSelected: Colors.bgElevated,
+    textSecondary: Colors.textSecondary,
+  } as const;
 }

@@ -1,15 +1,14 @@
 import { Text, TextInput } from 'react-native';
 
-export const PIXEL_FONT_REGULAR = 'Silkscreen_400Regular';
-export const PIXEL_FONT_BOLD = 'Silkscreen_700Bold';
+import { PIXEL_FONT_REGULAR } from '@/constants/theme';
 
 let applied = false;
 
 /**
  * Aplica la fuente pixel-art de forma global a Text y TextInput,
- * manteniendo una apariencia consistente sin depender del tema del dispositivo.
+ * manteniendo una apariencia retro consistente en toda la aplicación.
  */
-export function applyGlobalPixelFont() {
+export function applyGlobalPixelFont(): void {
   if (applied) return;
   applied = true;
 
@@ -29,3 +28,6 @@ export function applyGlobalPixelFont() {
     InputAny.defaultProps.style,
   ];
 }
+
+export const pixelFontStyle = { fontFamily: PIXEL_FONT_REGULAR } as const;
+export const pixelFontBoldStyle = { fontFamily: 'Silkscreen_700Bold' } as const;

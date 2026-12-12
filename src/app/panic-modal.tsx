@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BreathingCircle } from '@/components/BreathingCircle';
 import { BroteMascot } from '@/components/BroteMascot';
+import { RetroButton, RetroCard, TagChip } from '@/components/ui';
+import { Colors, PIXEL_FONT_BOLD, Radius, Spacing, Typography } from '@/constants/theme';
 import { getUserProfile } from '@/services/storage';
 import { UserProfile } from '@/types';
 
@@ -25,16 +27,15 @@ export default function PanicModalScreen() {
 
   useEffect(() => {
     if (phase !== 1) return;
-    if (brakeSeconds <= 0) {
-      setPhase(2);
-      return;
-    }
-    const t = setTimeout(() => setBrakeSeconds((s) => s - 1), 1000);
-    const handleBreathingComplete = useCallback(() => {
-    setPhase(3);
-  }, []);
-
-  return () => clearTimeout(t);
+    const t = setTimeout(() => {
+      if (brakeSeconds <= 1) {
+        setBrakeSeconds(0);
+        setPhase(2);
+      } else {
+        setBrakeSeconds((s) => s - 1);
+      }
+    }, 1000);
+    return () => clearTimeout(t);
   }, [phase, brakeSeconds]);
 
   const handleBreathingComplete = useCallback(() => {
@@ -44,15 +45,20 @@ export default function PanicModalScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.topBar}>
-        <Text style={styles.phasePill}>Paso {phase} de 3</Text>
-        <Pressable onPress={() => router.back()} style={styles.closeBtn}>
-          <X size={20} color="#94A3B8" />
+        <TagChip variant="pixel" size="sm">
+          PASO {phase} DE 3
+        </TagChip>
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}>
+          <X size={18} color={Colors.textSecondary} />
         </Pressable>
       </View>
 
       {phase === 1 && (
         <View style={styles.centerStage}>
-          <BroteMascot mood="calm" size={76} message="Quédate conmigo estos segundos..." />
+          <BroteMascot mood="alert" size={88} message="Espera! Quedate conmigo estos segundos..." />
           <View style={styles.brakeBadge}>
             <Text style={styles.brakeCount}>{brakeSeconds}</Text>
           </View>
@@ -61,15 +67,17 @@ export default function PanicModalScreen() {
             El impulso de escribirle o revisar sus redes dura solo unos minutos. No tomes una decisión
             en medio de la ansiedad.
           </Text>
-          <Pressable onPress={() => setPhase(2)} style={styles.skipLink}>
-            <Text style={styles.skipText}>Ir directo a respirar</Text>
-          </Pressable>
+          <RetroButton variant="ghost" size="sm" onPress={() => setPhase(2)}>
+            Ir directo a respirar
+          </RetroButton>
         </View>
       )}
 
       {phase === 2 && (
         <View style={styles.centerStage}>
-          <Wind size={28} color="#38BDF8" />
+          <View style={styles.phaseIconWrap}>
+            <Wind size={24} color={Colors.accentInfo} />
+          </View>
           <Text style={styles.title}>Regula tu respiración</Text>
           <Text style={styles.subtitle}>
             Sigue el ritmo del círculo durante 60 segundos para bajar la activación.
@@ -77,42 +85,49 @@ export default function PanicModalScreen() {
 
           <BreathingCircle durationSeconds={60} onComplete={handleBreathingComplete} />
 
-          <Pressable onPress={() => setPhase(3)} style={styles.skipLink}>
-            <Text style={styles.skipText}>Saltar a mis motivos</Text>
-          </Pressable>
+          <RetroButton variant="ghost" size="sm" onPress={() => setPhase(3)}>
+            Saltar a mis motivos
+          </RetroButton>
         </View>
       )}
 
       {phase === 3 && (
         <ScrollView contentContainerStyle={styles.anchorContainer}>
-          <ShieldCheck size={34} color="#34D399" />
+          <View style={[styles.phaseIconWrap, styles.anchorIconWrap]}>
+            <ShieldCheck size={28} color={Colors.accentCalm} />
+          </View>
           <Text style={styles.title}>Recuerda por qué elegiste soltar</Text>
           <Text style={styles.subtitle}>
             Esto fue lo que tú mismo escribiste cuando decidiste proteger tu paz:
           </Text>
 
           <View style={styles.reasonsBox}>
-            {(profile?.reasons_to_leave?.length ? profile.reasons_to_leave : [
-              'Mereces tranquilidad y claridad emocional.',
-              'Escribirle ahora reiniciará la ansiedad que ya estás superando.',
-            ]).map((reason, idx) => (
-              <View key={idx} style={styles.reasonCard}>
-                <Text style={styles.reasonText}>• {reason}</Text>
-              </View>
+            {(profile?.reasons_to_leave?.length
+              ? profile.reasons_to_leave
+              : [
+                  'Mereces tranquilidad y claridad emocional.',
+                  'Escribirle ahora reiniciará la ansiedad que ya estás superando.',
+                ]
+            ).map((reason, idx) => (
+              <RetroCard key={idx} variant="elevated" padding="md">
+                <Text style={styles.reasonText}>{reason}</Text>
+              </RetroCard>
             ))}
           </View>
 
           <View style={styles.actions}>
-            <Pressable onPress={() => router.back()} style={styles.calmBtn}>
-              <Text style={styles.calmBtnText}>Ya me siento más tranquilo</Text>
-            </Pressable>
+            <RetroButton variant="primary" size="lg" fullWidth onPress={() => router.back()}>
+              Ya me siento más tranquilo
+            </RetroButton>
 
-            <Pressable
+            <RetroButton
+              variant="secondary"
+              size="lg"
+              fullWidth
               onPress={() => router.replace('/(tabs)/chat')}
-              style={styles.aiBtn}>
-              <MessageCircleHeart size={18} color="#38BDF8" />
-              <Text style={styles.aiBtnText}>Hablar con el Asistente IA</Text>
-            </Pressable>
+              leftIcon={<MessageCircleHeart size={18} color={Colors.accentCalm} />}>
+              Hablar con el Asistente IA
+            </RetroButton>
           </View>
         </ScrollView>
       )}
@@ -121,100 +136,96 @@ export default function PanicModalScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#020617' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.bgBase,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-  },
-  phasePill: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '700',
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
   },
   closeBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: '#0F172A',
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.bgSurface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
   },
   centerStage: {
     flex: 1,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.five,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 18,
+    gap: Spacing.four,
+  },
+  phaseIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.accentInfoSoft,
+    borderWidth: 1,
+    borderColor: Colors.accentInfoBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  anchorIconWrap: {
+    backgroundColor: Colors.accentCalmSoft,
+    borderColor: Colors.accentCalmBorder,
   },
   brakeBadge: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 3,
-    borderColor: '#38BDF8',
-    backgroundColor: '#0F172A',
+    width: 92,
+    height: 92,
+    borderRadius: Radius.xl,
+    borderWidth: 2,
+    borderColor: Colors.accentInfo,
+    backgroundColor: Colors.bgSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brakeCount: {
-    color: '#F8FAFC',
-    fontSize: 40,
-    fontWeight: '800',
+    fontFamily: PIXEL_FONT_BOLD,
+    color: Colors.textPrimary,
+    fontSize: 36,
   },
   title: {
-    color: '#F8FAFC',
-    fontSize: 24,
-    fontWeight: '700',
+    ...Typography.displayMD,
+    color: Colors.textPrimary,
     textAlign: 'center',
+    lineHeight: 26,
   },
   subtitle: {
-    color: '#94A3B8',
-    fontSize: 15,
-    lineHeight: 22,
+    ...Typography.bodyMD,
+    color: Colors.textSecondary,
     textAlign: 'center',
   },
-  skipLink: { paddingVertical: 10, paddingHorizontal: 16 },
-  skipText: { color: '#64748B', fontSize: 13, textDecorationLine: 'underline' },
   anchorContainer: {
-    padding: 24,
+    padding: Spacing.five,
     alignItems: 'center',
-    gap: 16,
-    paddingBottom: 40,
+    gap: Spacing.four,
+    paddingBottom: Spacing.seven,
   },
-  reasonsBox: { width: '100%', gap: 10, marginTop: 4 },
-  reasonCard: {
-    backgroundColor: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    borderRadius: 14,
-    padding: 16,
+  reasonsBox: {
+    width: '100%',
+    gap: Spacing.two,
+    marginTop: Spacing.one,
   },
-  reasonText: { color: '#E2E8F0', fontSize: 15, lineHeight: 22 },
-  actions: { width: '100%', gap: 12, marginTop: 10 },
-  calmBtn: {
-    backgroundColor: '#34D399',
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: 'center',
+  reasonText: {
+    ...Typography.bodyMD,
+    color: Colors.textPrimary,
   },
-  calmBtnText: { color: '#022C22', fontSize: 16, fontWeight: '700' },
-  aiBtn: {
-    backgroundColor: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#38BDF8',
-    paddingVertical: 15,
-    borderRadius: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+  actions: {
+    width: '100%',
+    gap: Spacing.three,
+    marginTop: Spacing.two,
   },
-  aiBtnText: { color: '#38BDF8', fontSize: 15, fontWeight: '600' },
 });

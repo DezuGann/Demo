@@ -9,8 +9,24 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BroteFloatingCompanion } from '@/components/BroteFloatingCompanion';
 import { MobileSimulatorWrapper } from '@/components/MobileSimulatorWrapper';
+import { Colors } from '@/constants/theme';
+import { BroteProvider } from '@/context/BroteContext';
 import { applyGlobalPixelFont } from '@/utils/applyPixelTheme';
+
+const OverItTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: Colors.bgBase,
+    card: Colors.bgSurface,
+    text: Colors.textPrimary,
+    border: Colors.borderSubtle,
+    primary: Colors.accentCalm,
+    notification: Colors.accentAlert,
+  },
+};
 
 SplashScreen.preventAutoHideAsync();
 
@@ -23,7 +39,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (fontsLoaded || fontError) {
       applyGlobalPixelFont();
-      SplashScreen.hideAsync().catch(() => {});
+      SplashScreen.hideAsync().catch(() => { });
     }
   }, [fontsLoaded, fontError]);
 
@@ -33,20 +49,23 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <MobileSimulatorWrapper>
-        <ThemeProvider value={DarkTheme}>
-          <StatusBar style="light" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(onboarding)" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="panic-modal"
-              options={{ presentation: 'fullScreenModal', animation: 'fade' }}
-            />
-          </Stack>
-        </ThemeProvider>
-      </MobileSimulatorWrapper>
+      <BroteProvider>
+        <MobileSimulatorWrapper>
+          <ThemeProvider value={OverItTheme}>
+            <StatusBar style="light" />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(onboarding)" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen
+                name="panic-modal"
+                options={{ presentation: 'fullScreenModal', animation: 'fade' }}
+              />
+            </Stack>
+            <BroteFloatingCompanion />
+          </ThemeProvider>
+        </MobileSimulatorWrapper>
+      </BroteProvider>
     </SafeAreaProvider>
   );
 }

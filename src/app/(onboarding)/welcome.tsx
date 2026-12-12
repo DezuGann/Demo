@@ -1,7 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { ArrowRight, Lock, ShieldCheck, Sparkles } from 'lucide-react-native';
-import React, { useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -14,91 +21,268 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BroteMascot } from '@/components/BroteMascot';
-import { signInWithGoogle } from '@/services/supabase';
+import { RetroButton, RetroCard, TagChip } from '@/components/ui';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { useBrote } from '@/context/BroteContext';
+import {
+  ConnectedGoogleInfo,
+  extractGoogleInfoFromUser,
+  getConnectedGoogleUser,
+  signInWithGoogle,
+  supabase,
+} from '@/services/supabase';
+
+function getInitialUrlError(): string | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const urlErr =
+    params.get('error_description') ||
+    hashParams.get('error_description') ||
+    params.get('error') ||
+    hashParams.get('error');
+  return urlErr ? `No se pudo conectar con Google: ${urlErr}` : null;
+}
 
 export default function WelcomeLoginScreen() {
   const router = useRouter();
+  const { think } = useBrote();
   const [loadingGoogle, setLoadingGoogle] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [googleUser, setGoogleUser] = useState<ConnectedGoogleInfo>({ connected: false });
+  const [connectionError, setConnectionError] = useState<string | null>(getInitialUrlError);
+
+  useEffect(() => {
+    let active = true;
+
+    const applyUserInfo = (info: ConnectedGoogleInfo) => {
+      if (!active) return;
+      setGoogleUser(info);
+      if (info.connected) {
+        setConnectionError(null);
+        const name = info.firstName || 'Viajero';
+        think(`Bienvenido, ${name}! Tu cuenta de Google ya esta conectada.`, 'proud', 5000);
+      }
+    };
+
+    getConnectedGoogleUser()
+      .then(applyUserInfo)
+      .catch((err) => {
+        if (!active) return;
+        setConnectionError(
+          err instanceof Error ? err.message : 'Error verificando la sesión de Google.'
+        );
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+
+    const sub = supabase?.auth.onAuthStateChange((_event, session) => {
+      applyUserInfo(extractGoogleInfoFromUser(session?.user));
+      if (active) setCheckingSession(false);
+    });
+
+    return () => {
+      active = false;
+      sub?.data.subscription.unsubscribe();
+    };
+  }, [think]);
 
   const handleGooglePress = async () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     setLoadingGoogle(true);
-    setNotice(null);
+    setConnectionError(null);
+    think('Abriendo ventana segura de Google. Esperamos aqui...', 'thinking', 12000);
     try {
       const result = await signInWithGoogle();
       if (result.ok) {
-        router.replace('/(onboarding)');
+        if (Platform.OS !== 'web') {
+          router.replace('/(onboarding)');
+        }
       } else {
-        setNotice(result.error ?? 'No se pudo iniciar sesión con Google.');
+        setConnectionError(result.error ?? 'No se pudo iniciar sesión con Google.');
+        think('Hubo un problema al conectar con Google. Revisa el aviso.', 'alert', 4500);
       }
+    } catch (err) {
+      setConnectionError(
+        err instanceof Error ? err.message : 'Fallo de conexión con Google.'
+      );
     } finally {
       setLoadingGoogle(false);
     }
   };
 
-  const handleAnonymousPress = () => {
+  const handleContinueConnected = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     router.replace('/(onboarding)');
   };
 
+  const handleAnonymousPress = () => {
+    router.replace('/(onboarding)');
+  };
+
+  const displayFirstName = googleUser.firstName ?? 'Viajero';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.badge}>
-          <Sparkles size={14} color="#38BDF8" />
-          <Text style={styles.badgeText}>OVER IT • MODO PIXEL</Text>
+        <View style={styles.topRow}>
+          <TagChip
+            variant={googleUser.connected ? 'calm' : connectionError ? 'alert' : 'pixel'}
+            size="sm"
+            leftIcon={
+              googleUser.connected ? (
+                <CheckCircle2 size={12} color={Colors.accentCalm} />
+              ) : connectionError ? (
+                <AlertCircle size={12} color={Colors.accentAlert} />
+              ) : (
+                <Sparkles size={12} color={Colors.accentCalm} />
+              )
+            }>
+            {googleUser.connected
+              ? 'GOOGLE CONECTADO'
+              : connectionError
+                ? 'CONEXIÓN FALLIDA'
+                : 'OVER IT • REFUGIO NOCTURNO'}
+          </TagChip>
         </View>
 
-        <View style={styles.heroCard}>
-          <BroteMascot mood="welcome" size={96} />
-          <Text style={styles.heroTitle}>Tu espacio seguro para soltar</Text>
-          <Text style={styles.heroSubtitle}>
-            Un día a la vez, sin presiones. Lleva tu contador de Contacto Cero, calma los impulsos
-            y guarda tu proceso en privado.
-          </Text>
-        </View>
+        <RetroCard variant="pixel" padding="lg" style={styles.heroCard}>
+          <View style={styles.heroInner}>
+            <BroteMascot
+              mood={
+                loadingGoogle
+                  ? 'thinking'
+                  : googleUser.connected
+                    ? 'proud'
+                    : connectionError
+                      ? 'alert'
+                      : 'welcome'
+              }
+              size={96}
+              message={
+                loadingGoogle
+                  ? 'Completa tu acceso en la ventana de Google...'
+                  : googleUser.connected
+                    ? `Bienvenido ${displayFirstName}! Listo para empezar juntos.`
+                    : undefined
+              }
+            />
+            <View style={styles.heroCopy}>
+              <Text style={styles.heroTitle}>
+                {loadingGoogle
+                  ? 'Esperando a Google...'
+                  : googleUser.connected
+                    ? `Bienvenido, ${displayFirstName}`
+                    : 'Tu espacio seguro para soltar'}
+              </Text>
+              <Text style={styles.heroSubtitle}>
+                {loadingGoogle
+                  ? 'Inicia sesión en la ventana emergente. Esta pantalla se actualizará automáticamente al terminar.'
+                  : googleUser.connected
+                    ? `Sesión activa (${googleUser.email ?? 'Google'}). Tu progreso se respaldará en la nube.`
+                    : 'Un día a la vez, sin presiones. Lleva tu contador de Contacto Cero, calma los impulsos y guarda tu proceso en privado.'}
+              </Text>
+            </View>
+          </View>
+        </RetroCard>
 
         <View style={styles.actionsBox}>
-          <Pressable
-            onPress={handleGooglePress}
-            disabled={loadingGoogle}
-            style={styles.googleBtn}>
-            {loadingGoogle ? (
-              <ActivityIndicator color="#0F172A" />
-            ) : (
-              <>
-                <View style={styles.googleDot}>
-                  <Text style={styles.googleG}>G</Text>
-                </View>
-                <Text style={styles.googleBtnText}>Continuar con Google</Text>
-              </>
-            )}
-          </Pressable>
-
-          <Pressable onPress={handleAnonymousPress} style={styles.anonBtn}>
-            <Text style={styles.anonBtnText}>Continuar sin cuenta (Anónimo)</Text>
-            <ArrowRight size={16} color="#38BDF8" />
-          </Pressable>
-
-          {notice && (
-            <View style={styles.noticeBox}>
-              <Text style={styles.noticeText}>{notice}</Text>
+          {checkingSession ? (
+            <View style={styles.checkingRow}>
+              <ActivityIndicator size="small" color={Colors.accentCalm} />
+              <Text style={styles.checkingText}>Verificando sesión...</Text>
             </View>
+          ) : loadingGoogle ? (
+            <RetroCard variant="elevated" padding="md">
+              <View style={styles.waitingInner}>
+                <ActivityIndicator size="small" color={Colors.accentCalm} />
+                <Text style={styles.waitingTitle}>Esperando confirmación de Google</Text>
+                <Text style={styles.waitingSub}>
+                  Elige tu cuenta en la ventana emergente para continuar.
+                </Text>
+              </View>
+            </RetroCard>
+          ) : googleUser.connected ? (
+            <RetroCard variant="elevated" padding="md" style={styles.connectedCard}>
+              <View style={styles.connectedInner}>
+                <View style={styles.connectedRow}>
+                  <CheckCircle2 size={20} color={Colors.accentCalm} />
+                  <View style={styles.connectedTextCol}>
+                    <Text style={styles.connectedTitle}>Google conectado</Text>
+                    <Text style={styles.connectedSub}>
+                      {googleUser.displayName ?? googleUser.email}
+                    </Text>
+                  </View>
+                </View>
+
+                <RetroButton
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  onPress={handleContinueConnected}
+                  rightIcon={<ArrowRight size={16} color={Colors.textInverse} />}>
+                  Continuar como {displayFirstName}
+                </RetroButton>
+              </View>
+            </RetroCard>
+          ) : (
+            <>
+              <Pressable
+                onPress={handleGooglePress}
+                disabled={loadingGoogle}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.googleBtn,
+                  pressed && styles.googlePressed,
+                  loadingGoogle && styles.googleDisabled,
+                ]}>
+                {loadingGoogle ? (
+                  <ActivityIndicator color={Colors.textInverse} />
+                ) : (
+                  <>
+                    <View style={styles.googleDot}>
+                      <Text style={styles.googleG}>G</Text>
+                    </View>
+                    <Text style={styles.googleBtnText}>Continuar con Google</Text>
+                  </>
+                )}
+              </Pressable>
+
+              <RetroButton
+                variant="secondary"
+                size="lg"
+                fullWidth
+                haptic="light"
+                onPress={handleAnonymousPress}
+                rightIcon={<ArrowRight size={16} color={Colors.accentCalm} />}>
+                Continuar sin cuenta
+              </RetroButton>
+            </>
           )}
+
+          {connectionError ? (
+            <RetroCard variant="elevated" padding="sm" style={styles.errorCard}>
+              <View style={styles.errorRow}>
+                <AlertCircle size={16} color={Colors.accentAlert} />
+                <Text style={styles.errorText}>{connectionError}</Text>
+              </View>
+            </RetroCard>
+          ) : null}
         </View>
 
         <View style={styles.trustRow}>
           <View style={styles.trustItem}>
-            <ShieldCheck size={15} color="#34D399" />
+            <ShieldCheck size={14} color={Colors.accentCalm} />
             <Text style={styles.trustText}>100% privado</Text>
           </View>
+          <View style={styles.trustDot} />
           <View style={styles.trustItem}>
-            <Lock size={15} color="#38BDF8" />
+            <Lock size={14} color={Colors.accentInfo} />
             <Text style={styles.trustText}>Funciona offline</Text>
           </View>
         </View>
@@ -108,108 +292,162 @@ export default function WelcomeLoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0B1120' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.bgBase,
+  },
   container: {
     flexGrow: 1,
-    padding: 22,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.five,
     justifyContent: 'space-between',
-    gap: 20,
+    gap: Spacing.five,
   },
-  badge: {
-    alignSelf: 'center',
-    flexDirection: 'row',
+  topRow: {
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#111827',
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
   },
-  badgeText: { color: '#38BDF8', fontSize: 10 },
   heroCard: {
-    backgroundColor: '#111827',
-    borderWidth: 2,
-    borderColor: '#1E293B',
-    borderRadius: 16,
-    padding: 22,
-    alignItems: 'center',
-    gap: 14,
+    width: '100%',
   },
-  pixelAvatarBox: {
-    width: 84,
-    height: 84,
-    borderRadius: 14,
-    backgroundColor: '#0F172A',
-    borderWidth: 2,
-    borderColor: '#38BDF8',
+  heroInner: {
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: Spacing.four,
   },
-  pixelEmoji: { fontSize: 40 },
+  heroCopy: {
+    gap: Spacing.two,
+    alignItems: 'center',
+  },
   heroTitle: {
-    color: '#F8FAFC',
-    fontSize: 18,
+    ...Typography.displayMD,
+    color: Colors.textPrimary,
     textAlign: 'center',
     lineHeight: 26,
   },
   heroSubtitle: {
-    color: '#94A3B8',
-    fontSize: 12,
+    ...Typography.bodyMD,
+    color: Colors.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
   },
-  actionsBox: { gap: 12 },
-  googleBtn: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    paddingVertical: 15,
-    paddingHorizontal: 16,
+  actionsBox: {
+    gap: Spacing.three,
+  },
+  checkingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    borderWidth: 2,
-    borderColor: '#CBD5E1',
+    gap: Spacing.two,
+    paddingVertical: Spacing.four,
+  },
+  checkingText: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+  },
+  waitingInner: {
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
+  waitingTitle: {
+    ...Typography.displaySM,
+    color: Colors.accentCalm,
+    textAlign: 'center',
+  },
+  waitingSub: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  connectedCard: {
+    borderColor: Colors.accentCalmBorder,
+  },
+  connectedInner: {
+    gap: Spacing.three,
+  },
+  connectedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  connectedTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  connectedTitle: {
+    ...Typography.displaySM,
+    color: Colors.accentCalm,
+  },
+  connectedSub: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+  },
+  googleBtn: {
+    minHeight: 54,
+    backgroundColor: Colors.textPrimary,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.four,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.three,
+    borderWidth: 1,
+    borderColor: Colors.borderAccent,
+  },
+  googlePressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.97 }],
+  },
+  googleDisabled: {
+    opacity: Colors.disabledOpacity,
   },
   googleDot: {
     width: 24,
     height: 24,
-    borderRadius: 12,
-    backgroundColor: '#0F172A',
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.bgBase,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  googleG: { color: '#38BDF8', fontSize: 13 },
-  googleBtnText: { color: '#0F172A', fontSize: 13 },
-  anonBtn: {
-    backgroundColor: '#111827',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+  googleG: {
+    ...Typography.displaySM,
+    color: Colors.accentCalm,
+  },
+  googleBtnText: {
+    ...Typography.displaySM,
+    color: Colors.textInverse,
+  },
+  errorCard: {
+    borderColor: Colors.accentAlertBorder,
+  },
+  errorRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 2,
-    borderColor: '#38BDF8',
+    gap: Spacing.two,
   },
-  anonBtnText: { color: '#38BDF8', fontSize: 12 },
-  noticeBox: {
-    backgroundColor: '#1E293B',
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
+  errorText: {
+    ...Typography.bodySM,
+    color: Colors.accentAlert,
+    flex: 1,
   },
-  noticeText: { color: '#FDE68A', fontSize: 11, lineHeight: 17, textAlign: 'center' },
   trustRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 20,
-    paddingBottom: 6,
+    gap: Spacing.three,
+    paddingBottom: Spacing.one,
   },
-  trustItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  trustText: { color: '#64748B', fontSize: 10 },
+  trustItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+  },
+  trustDot: {
+    width: 3,
+    height: 3,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.textMuted,
+  },
+  trustText: {
+    ...Typography.bodyXS,
+    color: Colors.textMuted,
+  },
 });

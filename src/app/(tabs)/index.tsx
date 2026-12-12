@@ -18,7 +18,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BroteMascot } from '@/components/BroteMascot';
 import { NoContactTimer } from '@/components/NoContactTimer';
+import { RetroButton, RetroCard, SectionHeader, TagChip } from '@/components/ui';
 import { PROGRAM_30_DAYS } from '@/constants/program30Days';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { useBrote } from '@/context/BroteContext';
 import { useNoContactTimer } from '@/hooks/useNoContactTimer';
 import {
   getCompletedTaskIds,
@@ -41,6 +44,7 @@ const TRIGGER_PRESETS = [
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { think } = useBrote();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [completedTaskIds, setCompletedTaskIds] = useState<number[]>([]);
@@ -48,11 +52,13 @@ export default function HomeScreen() {
   const [selectedTrigger, setSelectedTrigger] = useState<string>(TRIGGER_PRESETS[0]);
   const [triggerNote, setTriggerNote] = useState('');
   const [savingRelapse, setSavingRelapse] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const timer = useNoContactTimer(profile?.no_contact_start);
 
   useFocusEffect(
     useCallback(() => {
+      setNowMs(Date.now());
       Promise.all([getUserProfile(), getCompletedTaskIds()])
         .then(([loadedProfile, completedIds]) => {
           setProfile(loadedProfile);
@@ -63,11 +69,11 @@ export default function HomeScreen() {
   );
 
   const currentDay = useMemo(() => {
-    if (!profile?.created_at) return 1;
+    if (!profile) return 1;
     const createdMs = new Date(profile.created_at).getTime();
     if (Number.isNaN(createdMs)) return 1;
-    return Math.min(30, Math.max(1, Math.floor((Date.now() - createdMs) / 86400000) + 1));
-  }, [profile?.created_at]);
+    return Math.min(30, Math.max(1, Math.floor((nowMs - createdMs) / 86400000) + 1));
+  }, [profile, nowMs]);
 
   const todayTask = useMemo(
     () => PROGRAM_30_DAYS.find((t) => t.day_number === currentDay) ?? PROGRAM_30_DAYS[0],
@@ -83,7 +89,15 @@ export default function HomeScreen() {
     }
     const updated = await toggleTaskCompletion(todayTask.id);
     setCompletedTaskIds(updated);
-    await syncTaskCompletionToSupabase(profile.id, todayTask.id, updated.includes(todayTask.id));
+    const completedNow = updated.includes(todayTask.id);
+    think(
+      completedNow
+        ? 'Genial! Completar el reto diario entrena tu mente para soltar.'
+        : 'Sin prisa, puedes retomarlo mas tarde hoy.',
+      completedNow ? 'proud' : 'thinking',
+      4200
+    );
+    await syncTaskCompletionToSupabase(profile.id, todayTask.id, completedNow);
   };
 
   const handleOpenPanic = () => {
@@ -122,6 +136,11 @@ export default function HomeScreen() {
       setProfile(updatedProfile);
       setTriggerNote('');
       setRelapseModalVisible(false);
+      think(
+        'Gracias por ser honesto contigo. Anotamos el detonante y volvemos a empezar.',
+        'empathy',
+        5500
+      );
 
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -135,7 +154,7 @@ export default function HomeScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color="#38BDF8" />
+          <ActivityIndicator size="large" color={Colors.accentCalm} />
         </View>
       </SafeAreaView>
     );
@@ -152,11 +171,11 @@ export default function HomeScreen() {
 
           <BroteMascot
             compact
-            size={56}
+            size={54}
             mood={timer.days >= 7 ? 'milestone' : 'cheer'}
             message={
               isTodayTaskCompleted
-                ? '¡Reto de hoy completado! Sigue cuidando tu paz.'
+                ? 'Reto de hoy completado. Sigue cuidando tu paz.'
                 : undefined
             }
           />
@@ -166,54 +185,59 @@ export default function HomeScreen() {
             onPressRelapse={() => setRelapseModalVisible(true)}
           />
 
-          <View style={styles.challengeCard}>
-            <View style={styles.challengeTop}>
-              <Text style={styles.challengeEyebrow}>
-                RETO DEL DÍA {currentDay}/30 • {todayTask.segment.toUpperCase()}
-              </Text>
-              <Text style={styles.challengeCategory}>{todayTask.category}</Text>
-            </View>
-            <Text style={styles.challengeTitle}>{todayTask.title}</Text>
-            <Text style={styles.challengeDesc}>{todayTask.description}</Text>
+          <RetroCard variant="elevated" padding="md">
+            <View style={styles.challengeInner}>
+              <View style={styles.challengeTop}>
+                <SectionHeader
+                  eyebrow={`RETO DÍA ${currentDay}/30 • ${todayTask.segment}`}
+                  title={todayTask.title}
+                />
+                <TagChip variant={isTodayTaskCompleted ? 'calm' : 'info'} size="sm">
+                  {todayTask.category}
+                </TagChip>
+              </View>
 
-            <Pressable
-              onPress={handleToggleTodayTask}
-              style={[
-                styles.challengeBtn,
-                isTodayTaskCompleted && styles.challengeBtnDone,
-              ]}>
-              {isTodayTaskCompleted ? (
-                <CheckCircle2 size={18} color="#022C22" />
-              ) : (
-                <Circle size={18} color="#38BDF8" />
-              )}
-              <Text
-                style={[
-                  styles.challengeBtnText,
-                  isTodayTaskCompleted && styles.challengeBtnTextDone,
-                ]}>
+              <Text style={styles.challengeDesc}>{todayTask.description}</Text>
+
+              <RetroButton
+                variant={isTodayTaskCompleted ? 'primary' : 'secondary'}
+                size="md"
+                fullWidth
+                onPress={handleToggleTodayTask}
+                leftIcon={
+                  isTodayTaskCompleted ? (
+                    <CheckCircle2 size={17} color={Colors.textInverse} />
+                  ) : (
+                    <Circle size={17} color={Colors.accentCalm} />
+                  )
+                }>
                 {isTodayTaskCompleted ? 'Reto completado' : 'Marcar como completado'}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <Sparkles size={18} color="#38BDF8" />
-              <Text style={styles.cardTitle}>Tus anclas guardadas</Text>
+              </RetroButton>
             </View>
-            {profile?.reasons_to_leave.map((reason, index) => (
-              <Text key={index} style={styles.reasonText}>
-                • {reason}
-              </Text>
-            ))}
-          </View>
+          </RetroCard>
+
+          <RetroCard variant="default" padding="md">
+            <View style={styles.anchorsInner}>
+              <View style={styles.cardHeader}>
+                <Sparkles size={16} color={Colors.accentWarm} />
+                <Text style={styles.cardTitle}>Tus anclas guardadas</Text>
+              </View>
+              {profile?.reasons_to_leave.map((reason, index) => (
+                <View key={index} style={styles.reasonRow}>
+                  <View style={styles.reasonBullet} />
+                  <Text style={styles.reasonText}>{reason}</Text>
+                </View>
+              ))}
+            </View>
+          </RetroCard>
         </ScrollView>
 
-        {/* Botón de pánico accesible con el pulgar */}
         <View style={styles.panicDock}>
-          <Pressable onPress={handleOpenPanic} style={styles.panicButton}>
-            <ShieldAlert size={20} color="#FECACA" />
+          <Pressable
+            onPress={handleOpenPanic}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.panicButton, pressed && styles.panicPressed]}>
+            <ShieldAlert size={19} color={Colors.accentAlert} />
             <Text style={styles.panicButtonText}>
               ¿Impulso de escribirle o revisar sus redes?
             </Text>
@@ -221,7 +245,6 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* Bottom Sheet empático de recaída */}
       <Modal
         visible={relapseModalVisible}
         transparent
@@ -230,62 +253,54 @@ export default function HomeScreen() {
         <KeyboardAvoidingView
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.bottomSheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>No pasa nada, seguimos adelante</Text>
-              <Pressable onPress={() => setRelapseModalVisible(false)}>
-                <X size={20} color="#94A3B8" />
-              </Pressable>
-            </View>
+          <RetroCard variant="elevated" padding="lg" style={styles.bottomSheet}>
+            <View style={styles.sheetInner}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>No pasa nada, seguimos</Text>
+                <Pressable
+                  onPress={() => setRelapseModalVisible(false)}
+                  hitSlop={8}
+                  style={({ pressed }) => pressed && styles.pressed}>
+                  <X size={20} color={Colors.textSecondary} />
+                </Pressable>
+              </View>
 
-            <Text style={styles.sheetSubtitle}>
-              Una recaída no borra lo que ya entendiste. Tu racha anterior ({timer.days}d{' '}
-              {timer.hours}h) quedará guardada en tu historial. ¿Qué detonó este contacto?
-            </Text>
-
-            <View style={styles.chipsWrap}>
-              {TRIGGER_PRESETS.map((preset) => {
-                const active = selectedTrigger === preset;
-                if (loadingProfile) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color="#38BDF8" />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  return (
-                  <Pressable
-                    key={preset}
-                    onPress={() => setSelectedTrigger(preset)}
-                    style={[styles.chip, active && styles.chipActive]}>
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {preset}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <TextInput
-              value={triggerNote}
-              onChangeText={setTriggerNote}
-              placeholder="Nota breve opcional (solo para ti)..."
-              placeholderTextColor="#64748B"
-              style={styles.noteInput}
-            />
-
-            <Pressable
-              onPress={handleConfirmRelapse}
-              disabled={savingRelapse}
-              style={styles.confirmResetBtn}>
-              <Text style={styles.confirmResetText}>
-                {savingRelapse ? 'Guardando...' : 'Registrar y reiniciar contador'}
+              <Text style={styles.sheetSubtitle}>
+                Una recaída no borra lo que ya entendiste. Tu racha anterior ({timer.days}d{' '}
+                {timer.hours}h) quedará guardada en tu historial. ¿Qué detonó este contacto?
               </Text>
-            </Pressable>
-          </View>
+
+              <View style={styles.chipsWrap}>
+                {TRIGGER_PRESETS.map((preset) => (
+                  <TagChip
+                    key={preset}
+                    variant="neutral"
+                    size="md"
+                    selected={selectedTrigger === preset}
+                    onPress={() => setSelectedTrigger(preset)}>
+                    {preset}
+                  </TagChip>
+                ))}
+              </View>
+
+              <TextInput
+                value={triggerNote}
+                onChangeText={setTriggerNote}
+                placeholder="Nota breve opcional (solo para ti)..."
+                placeholderTextColor={Colors.textMuted}
+                style={styles.noteInput}
+              />
+
+              <RetroButton
+                variant="alert"
+                size="lg"
+                fullWidth
+                loading={savingRelapse}
+                onPress={handleConfirmRelapse}>
+                Registrar y reiniciar contador
+              </RetroButton>
+            </View>
+          </RetroCard>
         </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
@@ -293,147 +308,146 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0B1120' },
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  wrapper: { flex: 1 },
-  container: { padding: 20, gap: 16, paddingBottom: 24 },
-  header: { gap: 4 },
-  greeting: { color: '#F8FAFC', fontSize: 24, fontWeight: '700' },
-  subGreeting: { color: '#94A3B8', fontSize: 14 },
-  card: {
-    backgroundColor: '#111827',
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 10,
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.bgBase,
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardTitle: { color: '#E2E8F0', fontSize: 15, fontWeight: '600' },
-  reasonText: { color: '#CBD5E1', fontSize: 14, lineHeight: 20 },
-  challengeCard: {
-    backgroundColor: '#111827',
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 10,
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wrapper: {
+    flex: 1,
+  },
+  container: {
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.five,
+    gap: Spacing.four,
+  },
+  header: {
+    gap: Spacing.one,
+  },
+  greeting: {
+    ...Typography.displayLG,
+    color: Colors.textPrimary,
+  },
+  subGreeting: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+  },
+  challengeInner: {
+    gap: Spacing.three,
   },
   challengeTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: Spacing.two,
   },
-  challengeEyebrow: {
-    color: '#38BDF8',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
+  challengeDesc: {
+    ...Typography.bodyMD,
+    color: Colors.textSecondary,
   },
-  challengeCategory: {
-    color: '#94A3B8',
-    fontSize: 11,
-    textTransform: 'capitalize',
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
+  anchorsInner: {
+    gap: Spacing.two,
   },
-  challengeTitle: { color: '#F8FAFC', fontSize: 17, fontWeight: '700' },
-  challengeDesc: { color: '#94A3B8', fontSize: 14, lineHeight: 20 },
-  challengeBtn: {
-    marginTop: 4,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#38BDF8',
+    gap: Spacing.two,
+    marginBottom: Spacing.one,
   },
-  challengeBtnDone: {
-    backgroundColor: '#34D399',
-    borderColor: '#34D399',
+  cardTitle: {
+    ...Typography.displaySM,
+    color: Colors.textPrimary,
   },
-  challengeBtnText: { color: '#38BDF8', fontSize: 14, fontWeight: '700' },
-  challengeBtnTextDone: { color: '#022C22' },
+  reasonRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  reasonBullet: {
+    width: 6,
+    height: 6,
+    marginTop: 8,
+    backgroundColor: Colors.accentCalm,
+    borderRadius: Radius.none,
+  },
+  reasonText: {
+    ...Typography.bodyMD,
+    color: Colors.textSecondary,
+    flex: 1,
+  },
   panicDock: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.three,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
-    backgroundColor: '#0B1120',
+    borderTopColor: Colors.borderSubtle,
+    backgroundColor: Colors.bgBase,
   },
   panicButton: {
-    backgroundColor: '#7F1D1D',
+    backgroundColor: Colors.accentAlertSoft,
     borderWidth: 1,
-    borderColor: '#EF4444',
-    borderRadius: 16,
-    paddingVertical: 15,
-    paddingHorizontal: 16,
+    borderColor: Colors.accentAlertBorder,
+    borderRadius: Radius.md,
+    minHeight: 48,
+    paddingHorizontal: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: Spacing.two,
+  },
+  panicPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
   },
   panicButtonText: {
-    color: '#FEE2E2',
-    fontSize: 14,
-    fontWeight: '700',
-    flexShrink: 1,
+    ...Typography.bodySM,
+    fontWeight: '600',
+    color: Colors.accentAlert,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(2, 6, 23, 0.78)',
+    backgroundColor: Colors.bgOverlay,
     justifyContent: 'flex-end',
   },
   bottomSheet: {
-    backgroundColor: '#111827',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 22,
-    gap: 14,
-    borderTopWidth: 1,
-    borderColor: '#1E293B',
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+  },
+  sheetInner: {
+    gap: Spacing.four,
   },
   sheetHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  sheetTitle: { color: '#F8FAFC', fontSize: 18, fontWeight: '700' },
-  sheetSubtitle: { color: '#94A3B8', fontSize: 14, lineHeight: 20 },
-  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    backgroundColor: '#1E293B',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'transparent',
+  sheetTitle: {
+    ...Typography.displayMD,
+    color: Colors.textPrimary,
   },
-  chipActive: { borderColor: '#38BDF8', backgroundColor: '#0F172A' },
-  chipText: { color: '#CBD5E1', fontSize: 13 },
-  chipTextActive: { color: '#38BDF8', fontWeight: '600' },
+  pressed: {
+    opacity: 0.8,
+  },
+  sheetSubtitle: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+  },
+  chipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
   noteInput: {
-    backgroundColor: '#0B1120',
+    backgroundColor: Colors.bgBase,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: '#F8FAFC',
-    fontSize: 14,
+    borderColor: Colors.borderAccent,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.three,
+    color: Colors.textPrimary,
+    ...Typography.bodyMD,
   },
-  confirmResetBtn: {
-    backgroundColor: '#38BDF8',
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  confirmResetText: { color: '#0F172A', fontSize: 15, fontWeight: '700' },
 });

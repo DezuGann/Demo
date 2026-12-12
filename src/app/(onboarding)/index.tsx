@@ -12,9 +12,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react-native';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,8 +25,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RetroButton, RetroCard, TagChip } from '@/components/ui';
+import { AVATARS, getAvatarById } from '@/constants/avatars';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+import { useBrote } from '@/context/BroteContext';
 import { saveUserProfile } from '@/services/storage';
-import { ensureAnonymousSession, syncUserProfileToSupabase } from '@/services/supabase';
+import {
+  ensureAnonymousSession,
+  getConnectedGoogleUser,
+  syncUserProfileToSupabase,
+} from '@/services/supabase';
 import { BreakupType, UserProfile } from '@/types';
 
 const SITUATIONS: { id: BreakupType; label: string; desc: string }[] = [
@@ -37,40 +44,42 @@ const SITUATIONS: { id: BreakupType; label: string; desc: string }[] = [
   { id: 'ghosting', label: 'Superar Ghosting', desc: 'Te dejaron sin explicaciones y necesitas cierre.' },
 ];
 
-const AVATARS = [
-  { id: 1, emoji: '🌿', bg: '#14532D' },
-  { id: 2, emoji: '🌊', bg: '#0C4A6E' },
-  { id: 3, emoji: '🌙', bg: '#312E81' },
-  { id: 4, emoji: '🔥', bg: '#7C2D12' },
-  { id: 5, emoji: '🦋', bg: '#581C87' },
-  { id: 6, emoji: '☀️', bg: '#713F12' },
-  { id: 7, emoji: '🏔️', bg: '#1E293B' },
-  { id: 8, emoji: '🕊️', bg: '#0F766E' },
-];
+function subtractHours(hoursAgo: number): Date {
+  return new Date(Date.now() - hoursAgo * 3600 * 1000);
+}
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { think } = useBrote();
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
-  // Paso 1
+  // Paso 1: Nombre / alias y emblema
+  const [alias, setAlias] = useState('');
+  const [avatarId, setAvatarId] = useState(1);
+
+  // Paso 2: Situación
   const [breakupType, setBreakupType] = useState<BreakupType>('ruptura');
 
-  // Paso 2
+  // Paso 3: Último contacto
   const [lastContactDate, setLastContactDate] = useState<Date>(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
 
-  // Paso 3
+  // Paso 4: Motivos / anclas
   const [reasonInput, setReasonInput] = useState('');
   const [reasons, setReasons] = useState<string[]>([]);
 
-  // Paso 4
-  const [alias, setAlias] = useState('');
-  const [avatarId, setAvatarId] = useState(1);
-
-  // Paso 5
+  // Paso 5: Confirmación
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    getConnectedGoogleUser().then((info) => {
+      if (info.connected && info.firstName) {
+        setAlias((prev) => (prev.trim().length > 0 ? prev : info.firstName!));
+      }
+    });
+  }, []);
 
   const triggerHaptic = () => {
     if (Platform.OS !== 'web') {
@@ -79,8 +88,8 @@ export default function OnboardingScreen() {
   };
 
   const canAdvance = () => {
-    if (step === 3) return reasons.length >= 3;
-    if (step === 4) return alias.trim().length >= 2;
+    if (step === 1) return alias.trim().length >= 2;
+    if (step === 4) return reasons.length >= 3;
     return true;
   };
 
@@ -106,6 +115,7 @@ export default function OnboardingScreen() {
     triggerHaptic();
     setReasons((prev) => [...prev, trimmed]);
     setReasonInput('');
+    think('Buena ancla. Guardada para recordarte tu valor.', 'writing', 4000);
   };
 
   const handleRemoveReason = (index: number) => {
@@ -133,7 +143,14 @@ export default function OnboardingScreen() {
 
   const handleQuickPreset = (hoursAgo: number) => {
     triggerHaptic();
-    setLastContactDate(new Date(Date.now() - hoursAgo * 3600 * 1000));
+    setLastContactDate(subtractHours(hoursAgo));
+    think(
+      hoursAgo === 0
+        ? 'Hoy empieza tu nueva cuenta. Yo te acompano.'
+        : 'Cada hora que ya pasaste cuenta a tu favor.',
+      'milestone',
+      4000
+    );
   };
 
   const handleComplete = async () => {
@@ -178,51 +195,90 @@ export default function OnboardingScreen() {
       minute: '2-digit',
     });
 
+  const selectedAvatar = getAvatarById(avatarId);
+  const SelectedAvatarIcon = selectedAvatar.Icon;
+  const cleanName = alias.trim() || 'Viajero';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {/* Barra de progreso */}
         <View style={styles.header}>
           <Pressable
             onPress={handleBack}
             disabled={step === 1}
-            style={[styles.backBtn, step === 1 && styles.backBtnHidden]}>
-            <ArrowLeft size={20} color="#CBD5E1" />
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.backBtn,
+              step === 1 && styles.backBtnHidden,
+              pressed && styles.pressed,
+            ]}>
+            <ArrowLeft size={18} color={Colors.textPrimary} />
           </Pressable>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${(step / 5) * 100}%` }]} />
+
+          <View style={styles.progressSegments}>
+            {[1, 2, 3, 4, 5].map((idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.segment,
+                  idx <= step ? styles.segmentActive : styles.segmentInactive,
+                ]}
+              />
+            ))}
           </View>
+
           <Text style={styles.stepCounter}>{step}/5</Text>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           {step === 1 && (
             <View style={styles.section}>
-              <HeartCrack size={32} color="#38BDF8" style={styles.icon} />
-              <Text style={styles.title}>¿Qué estás atravesando hoy?</Text>
+              <View style={styles.stepIconBadge}>
+                <Sparkles size={22} color={Colors.accentWarm} />
+              </View>
+              <Text style={styles.title}>¿Cómo quieres que te llamemos?</Text>
               <Text style={styles.subtitle}>
-                Adaptaremos tu acompañamiento y tus retos diarios según tu momento actual.
+                Elige tu nombre o alias privado y un emblema para acompañarte en la app.
               </Text>
-              <View style={styles.cardList}>
-                {SITUATIONS.map((item) => {
-                  const selected = breakupType === item.id;
+
+              <TextInput
+                value={alias}
+                onChangeText={setAlias}
+                placeholder="Tu nombre o alias (ej. Josue)"
+                placeholderTextColor={Colors.textMuted}
+                maxLength={30}
+                style={styles.input}
+              />
+
+              <Text style={styles.avatarLabel}>ELIGE TU EMBLEMA</Text>
+              <View style={styles.avatarGrid}>
+                {AVATARS.map((av) => {
+                  const selected = avatarId === av.id;
+                  const AvIcon = av.Icon;
                   return (
                     <Pressable
-                      key={item.id}
+                      key={av.id}
                       onPress={() => {
                         triggerHaptic();
-                        setBreakupType(item.id);
+                        setAvatarId(av.id);
+                        think(`El emblema ${av.label} te queda genial.`, 'curious', 3200);
                       }}
-                      style={[styles.optionCard, selected && styles.optionCardSelected]}>
-                      <View style={styles.optionHeader}>
-                        <Text style={[styles.optionTitle, selected && styles.optionTitleSelected]}>
-                          {item.label}
-                        </Text>
-                        {selected && <Check size={18} color="#38BDF8" />}
-                      </View>
-                      <Text style={styles.optionDesc}>{item.desc}</Text>
+                      style={({ pressed }) => [
+                        styles.avatarTile,
+                        { backgroundColor: av.bg },
+                        selected && { borderColor: av.accent, borderWidth: 2 },
+                        pressed && styles.pressed,
+                      ]}>
+                      <AvIcon size={24} color={av.accent} />
+                      <Text
+                        style={[
+                          styles.avatarName,
+                          { color: selected ? av.accent : Colors.textSecondary },
+                        ]}>
+                        {av.label}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -232,25 +288,72 @@ export default function OnboardingScreen() {
 
           {step === 2 && (
             <View style={styles.section}>
-              <Calendar size={32} color="#38BDF8" style={styles.icon} />
+              <View style={styles.stepIconBadge}>
+                <HeartCrack size={22} color={Colors.accentCalm} />
+              </View>
+              <Text style={styles.title}>{cleanName}, ¿qué estás atravesando hoy?</Text>
+              <Text style={styles.subtitle}>
+                Adaptaremos tu acompañamiento y tus retos diarios según tu momento actual.
+              </Text>
+              <View style={styles.cardList}>
+                {SITUATIONS.map((item) => {
+                  const selected = breakupType === item.id;
+                  return (
+                    <RetroCard
+                      key={item.id}
+                      variant={selected ? 'elevated' : 'default'}
+                      padding="md"
+                      onPress={() => {
+                        triggerHaptic();
+                        setBreakupType(item.id);
+                        think(`Entendido: ${item.label}. Adaptare los retos para ti.`, 'thinking', 3800);
+                      }}
+                      style={selected ? styles.optionCardSelected : undefined}>
+                      <View style={styles.optionHeader}>
+                        <Text style={[styles.optionTitle, selected && styles.optionTitleSelected]}>
+                          {item.label}
+                        </Text>
+                        {selected ? <Check size={16} color={Colors.accentCalm} /> : null}
+                      </View>
+                      <Text style={styles.optionDesc}>{item.desc}</Text>
+                    </RetroCard>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 3 && (
+            <View style={styles.section}>
+              <View style={styles.stepIconBadge}>
+                <Calendar size={22} color={Colors.accentInfo} />
+              </View>
               <Text style={styles.title}>¿Cuándo fue tu último contacto?</Text>
               <Text style={styles.subtitle}>
                 Desde este momento exacto comenzará a correr tu contador de Contacto Cero.
               </Text>
 
-              <View style={styles.dateBox}>
-                <Text style={styles.dateLabel}>Fecha y hora seleccionada</Text>
+              <RetroCard variant="pixel" padding="md">
+                <Text style={styles.dateLabel}>FECHA Y HORA SELECCIONADA</Text>
                 <Text style={styles.dateValue}>{formatDateTime(lastContactDate)}</Text>
-              </View>
+              </RetroCard>
 
               {Platform.OS !== 'web' ? (
                 <View style={styles.pickerRow}>
-                  <Pressable onPress={() => setShowDatePicker(true)} style={styles.secondaryBtn}>
-                    <Text style={styles.secondaryBtnText}>Cambiar fecha</Text>
-                  </Pressable>
-                  <Pressable onPress={() => setShowTimePicker(true)} style={styles.secondaryBtn}>
-                    <Text style={styles.secondaryBtnText}>Cambiar hora</Text>
-                  </Pressable>
+                  <RetroButton
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setShowDatePicker(true)}
+                    style={styles.flex}>
+                    Cambiar fecha
+                  </RetroButton>
+                  <RetroButton
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setShowTimePicker(true)}
+                    style={styles.flex}>
+                    Cambiar hora
+                  </RetroButton>
                 </View>
               ) : (
                 <Text style={styles.webHint}>
@@ -275,31 +378,31 @@ export default function OnboardingScreen() {
               )}
 
               <View style={styles.presetsGrid}>
-                <Pressable onPress={() => handleQuickPreset(0)} style={styles.presetChip}>
-                  <Text style={styles.presetText}>Hoy, ahora</Text>
-                </Pressable>
-                <Pressable onPress={() => handleQuickPreset(24)} style={styles.presetChip}>
-                  <Text style={styles.presetText}>Hace 1 día</Text>
-                </Pressable>
-                <Pressable onPress={() => handleQuickPreset(72)} style={styles.presetChip}>
-                  <Text style={styles.presetText}>Hace 3 días</Text>
-                </Pressable>
-                <Pressable onPress={() => handleQuickPreset(168)} style={styles.presetChip}>
-                  <Text style={styles.presetText}>Hace 1 semana</Text>
-                </Pressable>
-                <Pressable onPress={() => handleQuickPreset(336)} style={styles.presetChip}>
-                  <Text style={styles.presetText}>Hace 14 días</Text>
-                </Pressable>
-                <Pressable onPress={() => handleQuickPreset(720)} style={styles.presetChip}>
-                  <Text style={styles.presetText}>Hace 30 días</Text>
-                </Pressable>
+                {[
+                  { label: 'Hoy, ahora', hours: 0 },
+                  { label: 'Hace 1 día', hours: 24 },
+                  { label: 'Hace 3 días', hours: 72 },
+                  { label: 'Hace 1 semana', hours: 168 },
+                  { label: 'Hace 14 días', hours: 336 },
+                  { label: 'Hace 30 días', hours: 720 },
+                ].map((preset) => (
+                  <TagChip
+                    key={preset.hours}
+                    variant="neutral"
+                    size="md"
+                    onPress={() => handleQuickPreset(preset.hours)}>
+                    {preset.label}
+                  </TagChip>
+                ))}
               </View>
             </View>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <View style={styles.section}>
-              <ShieldCheck size={32} color="#38BDF8" style={styles.icon} />
+              <View style={styles.stepIconBadge}>
+                <ShieldCheck size={22} color={Colors.accentCalm} />
+              </View>
               <Text style={styles.title}>Motivos para no volver atrás</Text>
               <Text style={styles.subtitle}>
                 Escribe al menos 3 razones reales por las que esa relación no funcionaba. Las verás si
@@ -311,125 +414,100 @@ export default function OnboardingScreen() {
                   value={reasonInput}
                   onChangeText={setReasonInput}
                   placeholder="Ej: No respetaba mis límites..."
-                  placeholderTextColor="#64748B"
+                  placeholderTextColor={Colors.textMuted}
                   style={[styles.input, styles.flex]}
                   onSubmitEditing={handleAddReason}
                 />
-                <Pressable onPress={handleAddReason} style={styles.addBtn}>
-                  <Plus size={20} color="#0F172A" />
+                <Pressable
+                  onPress={handleAddReason}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}>
+                  <Plus size={20} color={Colors.textInverse} />
                 </Pressable>
               </View>
 
-              <Text style={styles.counterHint}>
-                {reasons.length}/3 motivos mínimos agregados
-              </Text>
+              <TagChip variant={reasons.length >= 3 ? 'calm' : 'neutral'} size="sm">
+                {reasons.length}/3 motivos mínimos
+              </TagChip>
 
               <View style={styles.reasonsList}>
                 {reasons.map((item, idx) => (
-                  <View key={`${item}-${idx}`} style={styles.reasonItem}>
-                    <Text style={styles.reasonText}>• {item}</Text>
-                    <Pressable onPress={() => handleRemoveReason(idx)}>
-                      <Trash2 size={18} color="#F87171" />
-                    </Pressable>
-                  </View>
+                  <RetroCard key={`${item}-${idx}`} variant="default" padding="sm">
+                    <View style={styles.reasonItem}>
+                      <Text style={styles.reasonText}>{item}</Text>
+                      <Pressable
+                        onPress={() => handleRemoveReason(idx)}
+                        hitSlop={8}
+                        style={({ pressed }) => pressed && styles.pressed}>
+                        <Trash2 size={16} color={Colors.accentAlert} />
+                      </Pressable>
+                    </View>
+                  </RetroCard>
                 ))}
-              </View>
-            </View>
-          )}
-
-          {step === 4 && (
-            <View style={styles.section}>
-              <Sparkles size={32} color="#38BDF8" style={styles.icon} />
-              <Text style={styles.title}>Tu identidad anónima</Text>
-              <Text style={styles.subtitle}>
-                Nadie verá tu nombre real ni tu correo. Elige un alias y un avatar para la comunidad.
-              </Text>
-
-              <TextInput
-                value={alias}
-                onChangeText={setAlias}
-                placeholder="Tu alias (ej. Fenix24)"
-                placeholderTextColor="#64748B"
-                maxLength={30}
-                style={styles.input}
-              />
-
-              <Text style={styles.avatarLabel}>Elige tu avatar</Text>
-              <View style={styles.avatarGrid}>
-                {AVATARS.map((av) => {
-                  const selected = avatarId === av.id;
-                  return (
-                    <Pressable
-                      key={av.id}
-                      onPress={() => {
-                        triggerHaptic();
-                        setAvatarId(av.id);
-                      }}
-                      style={[
-                        styles.avatarCircle,
-                        { backgroundColor: av.bg },
-                        selected && styles.avatarSelected,
-                      ]}>
-                      <Text style={styles.avatarEmoji}>{av.emoji}</Text>
-                    </Pressable>
-                  );
-                })}
               </View>
             </View>
           )}
 
           {step === 5 && (
             <View style={styles.section}>
-              <View style={styles.summaryBadge}>
-                <Text style={styles.summaryEmoji}>
-                  {AVATARS.find((a) => a.id === avatarId)?.emoji ?? '🌿'}
-                </Text>
+              <View
+                style={[
+                  styles.summaryBadge,
+                  { backgroundColor: selectedAvatar.bg, borderColor: selectedAvatar.accent },
+                ]}>
+                <SelectedAvatarIcon size={30} color={selectedAvatar.accent} />
               </View>
-              <Text style={styles.title}>Todo listo, {alias.trim() || 'Viajero'}</Text>
+              <Text style={styles.title}>Todo listo, {cleanName}</Text>
               <Text style={styles.subtitle}>
                 Tu espacio privado está configurado. A partir de hoy avanzaremos un día a la vez.
               </Text>
 
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Situación: </Text>
-                  {SITUATIONS.find((s) => s.id === breakupType)?.label}
-                </Text>
-                <Text style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Inicio Contacto Cero: </Text>
-                  {formatDateTime(lastContactDate)}
-                </Text>
-                <Text style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Anclas guardadas: </Text>
-                  {reasons.length} motivos personales
-                </Text>
-              </View>
+              <RetroCard variant="pixel" padding="md">
+                <View style={styles.summaryRows}>
+                  <View style={styles.summaryItem}>
+                    <Text style={styles.summaryKey}>SITUACIÓN</Text>
+                    <Text style={styles.summaryValue}>
+                      {SITUATIONS.find((s) => s.id === breakupType)?.label}
+                    </Text>
+                  </View>
+                  <View style={styles.summaryDivider} />
+                  <View style={styles.summaryItem}>
+                    <Text style={styles.summaryKey}>INICIO CONTACTO CERO</Text>
+                    <Text style={styles.summaryValue}>{formatDateTime(lastContactDate)}</Text>
+                  </View>
+                  <View style={styles.summaryDivider} />
+                  <View style={styles.summaryItem}>
+                    <Text style={styles.summaryKey}>ANCLAS GUARDADAS</Text>
+                    <Text style={styles.summaryValue}>{reasons.length} motivos personales</Text>
+                  </View>
+                </View>
+              </RetroCard>
 
-              {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+              {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
             </View>
           )}
         </ScrollView>
 
         <View style={styles.footer}>
           {step < 5 ? (
-            <Pressable
-              onPress={handleNext}
+            <RetroButton
+              variant="primary"
+              size="lg"
+              fullWidth
               disabled={!canAdvance()}
-              style={[styles.primaryBtn, !canAdvance() && styles.primaryBtnDisabled]}>
-              <Text style={styles.primaryBtnText}>Continuar</Text>
-              <ArrowRight size={18} color="#0F172A" />
-            </Pressable>
+              onPress={handleNext}
+              rightIcon={<ArrowRight size={16} color={Colors.textInverse} />}>
+              Continuar
+            </RetroButton>
           ) : (
-            <Pressable
-              onPress={handleComplete}
-              disabled={submitting}
-              style={styles.primaryBtn}>
-              {submitting ? (
-                <ActivityIndicator color="#0F172A" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Comenzar mi proceso</Text>
-              )}
-            </Pressable>
+            <RetroButton
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              onPress={handleComplete}>
+              Comenzar mi proceso
+            </RetroButton>
           )}
         </View>
       </KeyboardAvoidingView>
@@ -438,157 +516,220 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0B1120' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.bgBase,
+  },
   flex: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-    gap: 12,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.two,
+    gap: Spacing.three,
   },
-  backBtn: { padding: 6 },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.bgSurface,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   backBtnHidden: { opacity: 0 },
-  progressTrack: {
+  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
+  progressSegments: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.one,
+  },
+  segment: {
     flex: 1,
     height: 6,
-    borderRadius: 999,
-    backgroundColor: '#1E293B',
-    overflow: 'hidden',
+    borderRadius: Radius.none,
   },
-  progressFill: { height: '100%', backgroundColor: '#38BDF8', borderRadius: 999 },
-  stepCounter: { color: '#94A3B8', fontSize: 12, fontWeight: '600' },
-  scrollContent: { padding: 20, paddingBottom: 32 },
-  section: { gap: 14 },
-  icon: { marginBottom: 4 },
-  title: { color: '#F8FAFC', fontSize: 24, fontWeight: '700', lineHeight: 30 },
-  subtitle: { color: '#94A3B8', fontSize: 15, lineHeight: 22 },
-  cardList: { gap: 12, marginTop: 8 },
-  optionCard: {
-    backgroundColor: '#111827',
+  segmentActive: {
+    backgroundColor: Colors.accentCalm,
+  },
+  segmentInactive: {
+    backgroundColor: Colors.bgElevated,
+  },
+  stepCounter: {
+    ...Typography.displayXS,
+    color: Colors.textSecondary,
+    minWidth: 28,
+    textAlign: 'right',
+  },
+  scrollContent: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.four,
+    gap: Spacing.four,
+  },
+  section: {
+    gap: Spacing.three,
+  },
+  stepIconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.bgSurface,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    borderRadius: 16,
-    padding: 16,
-    gap: 6,
-  },
-  optionCardSelected: { borderColor: '#38BDF8', backgroundColor: '#0F172A' },
-  optionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  optionTitle: { color: '#E2E8F0', fontSize: 16, fontWeight: '600' },
-  optionTitleSelected: { color: '#38BDF8' },
-  optionDesc: { color: '#94A3B8', fontSize: 13, lineHeight: 18 },
-  dateBox: {
-    backgroundColor: '#111827',
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 6,
-  },
-  dateLabel: { color: '#94A3B8', fontSize: 12, textTransform: 'uppercase' },
-  dateValue: { color: '#F8FAFC', fontSize: 18, fontWeight: '600' },
-  pickerRow: { flexDirection: 'row', gap: 10 },
-  secondaryBtn: {
-    flex: 1,
-    backgroundColor: '#1E293B',
-    paddingVertical: 12,
-    borderRadius: 12,
+    borderColor: Colors.borderSubtle,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  secondaryBtnText: { color: '#E2E8F0', fontWeight: '600', fontSize: 14 },
-  webHint: { color: '#64748B', fontSize: 13 },
-  presetsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
-  presetChip: {
-    backgroundColor: '#1E293B',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 999,
+  title: {
+    ...Typography.displayMD,
+    color: Colors.textPrimary,
+    lineHeight: 26,
   },
-  presetText: { color: '#CBD5E1', fontSize: 13, fontWeight: '500' },
-  inputRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  subtitle: {
+    ...Typography.bodyMD,
+    color: Colors.textSecondary,
+  },
+  cardList: {
+    gap: Spacing.three,
+    marginTop: Spacing.one,
+  },
+  optionCardSelected: {
+    borderColor: Colors.accentCalm,
+  },
+  optionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.one,
+  },
+  optionTitle: {
+    ...Typography.displaySM,
+    color: Colors.textPrimary,
+  },
+  optionTitleSelected: {
+    color: Colors.accentCalm,
+  },
+  optionDesc: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+  },
+  dateLabel: {
+    ...Typography.displayXS,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.one,
+  },
+  dateValue: {
+    ...Typography.monoLG,
+    color: Colors.textPrimary,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    gap: Spacing.three,
+  },
+  webHint: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+  },
+  presetsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
   input: {
-    backgroundColor: '#111827',
+    backgroundColor: Colors.bgSurface,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    color: '#F8FAFC',
-    fontSize: 15,
+    borderColor: Colors.borderAccent,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.three,
+    color: Colors.textPrimary,
+    ...Typography.bodyMD,
   },
   addBtn: {
-    backgroundColor: '#38BDF8',
+    backgroundColor: Colors.accentCalm,
+    borderRadius: Radius.md,
     width: 48,
-    height: 48,
-    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  counterHint: { color: '#38BDF8', fontSize: 13, fontWeight: '600' },
-  reasonsList: { gap: 10 },
+  reasonsList: {
+    gap: Spacing.two,
+  },
   reasonItem: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#111827',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 10,
-  },
-  reasonText: { color: '#E2E8F0', fontSize: 14, flex: 1 },
-  avatarLabel: { color: '#CBD5E1', fontSize: 14, fontWeight: '600', marginTop: 6 },
-  avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
-  avatarCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
+    gap: Spacing.three,
   },
-  avatarSelected: { borderColor: '#38BDF8' },
-  avatarEmoji: { fontSize: 28 },
-  summaryBadge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#1E293B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginVertical: 8,
+  reasonText: {
+    ...Typography.bodyMD,
+    color: Colors.textPrimary,
+    flex: 1,
   },
-  summaryEmoji: { fontSize: 36 },
-  summaryCard: {
-    backgroundColor: '#111827',
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 10,
+  avatarLabel: {
+    ...Typography.displayXS,
+    color: Colors.textSecondary,
+    marginTop: Spacing.one,
   },
-  summaryRow: { color: '#E2E8F0', fontSize: 14, lineHeight: 20 },
-  summaryKey: { color: '#94A3B8', fontWeight: '600' },
-  errorText: { color: '#F87171', fontSize: 13, textAlign: 'center' },
-  footer: {
-    padding: 20,
-    borderTopWidth: 1,
-    borderTopColor: '#1E293B',
-    backgroundColor: '#0B1120',
-  },
-  primaryBtn: {
-    backgroundColor: '#38BDF8',
-    borderRadius: 14,
-    paddingVertical: 15,
+  avatarGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.three,
+  },
+  avatarTile: {
+    width: '22%',
+    minWidth: 72,
+    paddingVertical: Spacing.three,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: Spacing.one,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
   },
-  primaryBtnDisabled: { opacity: 0.4 },
-  primaryBtnText: { color: '#0F172A', fontSize: 16, fontWeight: '700' },
+  avatarName: {
+    ...Typography.bodyXS,
+  },
+  summaryBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: Radius.lg,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryRows: {
+    gap: Spacing.three,
+  },
+  summaryItem: {
+    gap: 2,
+  },
+  summaryDivider: {
+    height: 1,
+    backgroundColor: Colors.borderSubtle,
+  },
+  summaryKey: {
+    ...Typography.displayXS,
+    color: Colors.textSecondary,
+  },
+  summaryValue: {
+    ...Typography.bodyMD,
+    color: Colors.textPrimary,
+  },
+  errorText: {
+    ...Typography.bodySM,
+    color: Colors.accentAlert,
+  },
+  footer: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.four,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderSubtle,
+    backgroundColor: Colors.bgBase,
+  },
 });

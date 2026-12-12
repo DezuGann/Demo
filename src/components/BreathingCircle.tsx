@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
+
 interface BreathingCircleProps {
   durationSeconds?: number;
   onComplete?: () => void;
@@ -10,18 +12,20 @@ interface BreathingCircleProps {
 
 type BreathPhase = 'Inhala' | 'Mantén' | 'Exhala';
 
-const CYCLE_SECONDS = 12; // 4s Inhala + 4s Mantén + 4s Exhala
+const CYCLE_SECONDS = 12;
 
 export function BreathingCircle({ durationSeconds = 60, onComplete }: BreathingCircleProps) {
   const [remaining, setRemaining] = useState(durationSeconds);
   const [phase, setPhase] = useState<BreathPhase>('Inhala');
-  const scale = useRef(new Animated.Value(0.65)).current;
+  const [scale] = useState(() => new Animated.Value(0.68));
   const lastPhaseRef = useRef<BreathPhase | null>(null);
   const onCompleteRef = useRef(onComplete);
-  onCompleteRef.current = onComplete;
 
   useEffect(() => {
-    setRemaining(durationSeconds);
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  useEffect(() => {
     const startTime = Date.now();
     const useNative = Platform.OS !== 'web';
 
@@ -46,7 +50,7 @@ export function BreathingCircle({ durationSeconds = 60, onComplete }: BreathingC
         }).start();
       } else if (nextPhase === 'Exhala') {
         Animated.timing(scale, {
-          toValue: 0.65,
+          toValue: 0.68,
           duration: 3900,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: useNative,
@@ -94,16 +98,16 @@ export function BreathingCircle({ durationSeconds = 60, onComplete }: BreathingC
             cx={110}
             cy={110}
             r={102}
-            stroke="#1E293B"
-            strokeWidth={4}
+            stroke={Colors.borderAccent}
+            strokeWidth={3}
             strokeDasharray="6 6"
             fill="none"
           />
         </Svg>
 
         <Animated.View style={[styles.breathOrb, { transform: [{ scale }] }]}>
-          <Text style={styles.phaseText}>{phase}</Text>
-          <Text style={styles.phaseHint}>4 seg</Text>
+          <Text style={styles.phaseText}>{phase.toUpperCase()}</Text>
+          <Text style={styles.phaseHint}>4 segundos</Text>
         </Animated.View>
       </View>
 
@@ -118,7 +122,7 @@ export function BreathingCircle({ durationSeconds = 60, onComplete }: BreathingC
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    gap: 18,
+    gap: Spacing.four,
     width: '100%',
   },
   circleStage: {
@@ -134,37 +138,35 @@ const styles = StyleSheet.create({
     width: 170,
     height: 170,
     borderRadius: 85,
-    backgroundColor: 'rgba(56, 189, 248, 0.22)',
+    backgroundColor: Colors.accentCalmSoft,
     borderWidth: 2,
-    borderColor: '#38BDF8',
+    borderColor: Colors.accentCalm,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: Spacing.one,
   },
   phaseText: {
-    color: '#F8FAFC',
-    fontSize: 24,
-    fontWeight: '700',
+    ...Typography.displayMD,
+    color: Colors.textPrimary,
   },
   phaseHint: {
-    color: '#BAE6FD',
-    fontSize: 13,
-    fontWeight: '500',
+    ...Typography.bodySM,
+    color: Colors.accentCalm,
   },
   timerText: {
-    color: '#94A3B8',
-    fontSize: 15,
-    fontWeight: '600',
+    ...Typography.monoMD,
+    color: Colors.textSecondary,
+    fontVariant: ['tabular-nums'],
   },
   progressTrack: {
     width: '80%',
     height: 6,
-    borderRadius: 999,
-    backgroundColor: '#1E293B',
+    borderRadius: Radius.full,
+    backgroundColor: Colors.bgElevated,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#38BDF8',
+    backgroundColor: Colors.accentCalm,
   },
 });

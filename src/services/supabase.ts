@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
@@ -17,13 +17,30 @@ export const isSupabaseConfigured =
   Boolean(supabaseAnonKey) &&
   !supabaseUrl.includes('tu-proyecto.supabase.co');
 
+const isServerSide = Platform.OS === 'web' && typeof window === 'undefined';
+
+const safeAuthStorage = {
+  getItem: async (key: string) => {
+    if (isServerSide) return null;
+    return AsyncStorage.getItem(key);
+  },
+  setItem: async (key: string, value: string) => {
+    if (isServerSide) return;
+    await AsyncStorage.setItem(key, value);
+  },
+  removeItem: async (key: string) => {
+    if (isServerSide) return;
+    await AsyncStorage.removeItem(key);
+  },
+};
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
-        storage: AsyncStorage,
-        autoRefreshToken: true,
-        persistSession: true,
-        detectSessionInUrl: false,
+        storage: safeAuthStorage,
+        autoRefreshToken: !isServerSide,
+        persistSession: !isServerSide,
+        detectSessionInUrl: Platform.OS === 'web' && !isServerSide,
       },
     })
   : null;
@@ -153,6 +170,59 @@ export async function syncMoodEntryToSupabase(entry: MoodJournalEntry): Promise<
   }
 }
 
+export interface ConnectedGoogleInfo {
+  connected: boolean;
+  userId?: string;
+  displayName?: string;
+  firstName?: string;
+  email?: string;
+}
+
+/**
+ * Extrae síncronamente los datos de Google desde un objeto User de Supabase.
+ */
+export function extractGoogleInfoFromUser(user: User | null | undefined): ConnectedGoogleInfo {
+  if (!user) return { connected: false };
+
+  const isGoogle =
+    user.app_metadata?.provider === 'google' ||
+    user.identities?.some((id) => id.provider === 'google') === true;
+
+  if (!isGoogle && user.is_anonymous) {
+    return { connected: false };
+  }
+
+  const meta = user.user_metadata as Record<string, unknown> | undefined;
+  const rawName =
+    (typeof meta?.full_name === 'string' && meta.full_name) ||
+    (typeof meta?.name === 'string' && meta.name) ||
+    (typeof user.email === 'string' ? user.email.split('@')[0] : undefined);
+
+  const firstName = rawName ? rawName.trim().split(/\s+/)[0] : undefined;
+
+  return {
+    connected: true,
+    userId: user.id,
+    displayName: rawName?.trim(),
+    firstName,
+    email: user.email ?? undefined,
+  };
+}
+
+/**
+ * Obtiene la sesión actual y verifica si el usuario está autenticado con Google.
+ */
+export async function getConnectedGoogleUser(): Promise<ConnectedGoogleInfo> {
+  if (!supabase) return { connected: false };
+
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.user) {
+    return { connected: false };
+  }
+
+  return extractGoogleInfoFromUser(data.session.user);
+}
+
 export interface GoogleAuthResult {
   ok: boolean;
   userId?: string;
@@ -162,7 +232,54 @@ export interface GoogleAuthResult {
 }
 
 /**
- * Inicia sesión con Google vía Supabase OAuth (soporta Web y Android deep link).
+ * Procesa los parámetros OAuth (?code=... o #access_token=...) y establece la sesión en Supabase.
+ */
+export async function consumeOAuthParams(
+  search: string,
+  hash: string
+): Promise<GoogleAuthResult> {
+  if (!supabase) {
+    return { ok: false, needsSetup: true, error: 'Supabase no configurado.' };
+  }
+
+  const queryParams = new URLSearchParams(search);
+  const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+
+  const urlError =
+    queryParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    queryParams.get('error') ||
+    hashParams.get('error');
+
+  if (urlError) {
+    return { ok: false, error: urlError };
+  }
+
+  const code = queryParams.get('code');
+  if (code) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, userId: data.user?.id, email: data.user?.email };
+  }
+
+  const accessToken = hashParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token');
+  if (accessToken && refreshToken) {
+    const { data, error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, userId: data.user?.id, email: data.user?.email };
+  }
+
+  return { ok: false, error: 'No se recibieron credenciales de Google.' };
+}
+
+/**
+ * Inicia sesión con Google vía Supabase OAuth:
+ * - En Web abre una ventana emergente (popup) para mantener la app en espera.
+ * - En Android/iOS abre WebBrowser auth session con deep link.
  */
 export async function signInWithGoogle(): Promise<GoogleAuthResult> {
   if (!supabase) {
@@ -178,16 +295,81 @@ export async function signInWithGoogle(): Promise<GoogleAuthResult> {
       ? window.location.origin
       : Linking.createURL('auth/callback');
 
+  // En Web, abrir el popup síncronamente durante el clic evita bloqueos en navegadores móviles
+  let popup: Window | null = null;
+  if (Platform.OS === 'web') {
+    const width = 480;
+    const height = 640;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    popup = window.open(
+      'about:blank',
+      'overit_google_oauth',
+      `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,resizable=yes`
+    );
+  }
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo,
-      skipBrowserRedirect: Platform.OS !== 'web',
+      skipBrowserRedirect: true,
     },
   });
 
   if (error) {
+    try {
+      if (popup && !popup.closed) popup.close();
+    } catch {
+      // ignore
+    }
     return { ok: false, error: error.message };
+  }
+
+  if (Platform.OS === 'web' && data?.url) {
+    if (!popup) {
+      window.location.href = data.url;
+      return { ok: true };
+    }
+
+    popup.location.href = data.url;
+
+    return new Promise<GoogleAuthResult>((resolve) => {
+      let settled = false;
+
+      const cleanup = () => {
+        window.removeEventListener('message', onMessage);
+        clearInterval(closeWatcher);
+      };
+
+      const finish = (res: GoogleAuthResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        try {
+          if (!popup.closed) popup.close();
+        } catch {
+          // ignore
+        }
+        resolve(res);
+      };
+
+      const onMessage = async (event: MessageEvent) => {
+        if (event.origin !== window.location.origin) return;
+        const payload = event.data as { type?: string; search?: string; hash?: string } | null;
+        if (!payload || payload.type !== 'OVER_IT_GOOGLE_AUTH') return;
+        const authRes = await consumeOAuthParams(payload.search ?? '', payload.hash ?? '');
+        finish(authRes);
+      };
+
+      window.addEventListener('message', onMessage);
+
+      const closeWatcher = setInterval(() => {
+        if (popup.closed) {
+          finish({ ok: false, error: 'Ventana de Google cerrada antes de completar el acceso.' });
+        }
+      }, 200);
+    });
   }
 
   if (Platform.OS !== 'web' && data?.url) {

@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 
+import { RetroCard, TagChip } from '@/components/ui';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { MoodJournalEntry } from '@/types';
 
 interface MoodChartProps {
@@ -17,9 +19,10 @@ const PAD_BOTTOM = 24;
 
 export function MoodChart({ entries }: MoodChartProps) {
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
+  const [nowMs] = useState(() => Date.now());
 
   const pointsData = useMemo(() => {
-    const cutoff = Date.now() - rangeDays * 86400000;
+    const cutoff = nowMs - rangeDays * 86400000;
     const filtered = entries
       .filter((e) => new Date(e.created_at).getTime() >= cutoff)
       .slice()
@@ -35,7 +38,7 @@ export function MoodChart({ entries }: MoodChartProps) {
         filtered.length === 1
           ? PAD_LEFT + plotW / 2
           : PAD_LEFT + (idx / (filtered.length - 1)) * plotW;
-      const normalized = (entry.mood_score - 1) / 4; // 0..1
+      const normalized = (entry.mood_score - 1) / 4;
       const y = PAD_TOP + plotH * (1 - normalized);
       return {
         id: entry.id,
@@ -48,154 +51,155 @@ export function MoodChart({ entries }: MoodChartProps) {
         }),
       };
     });
-  }, [entries, rangeDays]);
+  }, [entries, rangeDays, nowMs]);
 
   const polylinePoints = pointsData.map((p) => `${p.x},${p.y}`).join(' ');
   const plotH = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Evolución emocional</Text>
-        <View style={styles.toggleRow}>
-          <Pressable
-            onPress={() => setRangeDays(7)}
-            style={[styles.toggleBtn, rangeDays === 7 && styles.toggleBtnActive]}>
-            <Text style={[styles.toggleText, rangeDays === 7 && styles.toggleTextActive]}>
+    <RetroCard variant="default" padding="md">
+      <View style={styles.inner}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Evolución emocional</Text>
+          <View style={styles.toggleRow}>
+            <TagChip
+              variant="neutral"
+              size="sm"
+              selected={rangeDays === 7}
+              onPress={() => setRangeDays(7)}>
               7d
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setRangeDays(30)}
-            style={[styles.toggleBtn, rangeDays === 30 && styles.toggleBtnActive]}>
-            <Text style={[styles.toggleText, rangeDays === 30 && styles.toggleTextActive]}>
+            </TagChip>
+            <TagChip
+              variant="neutral"
+              size="sm"
+              selected={rangeDays === 30}
+              onPress={() => setRangeDays(30)}>
               30d
+            </TagChip>
+          </View>
+        </View>
+
+        {pointsData.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyText}>
+              Registra tu estado de ánimo hoy para ver tu gráfica de {rangeDays} días.
             </Text>
-          </Pressable>
-        </View>
-      </View>
+          </View>
+        ) : (
+          <View style={styles.svgWrap}>
+            <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
+              {[1, 3, 5].map((level) => {
+                const y = PAD_TOP + plotH * (1 - (level - 1) / 4);
+                return (
+                  <React.Fragment key={level}>
+                    <Line
+                      x1={PAD_LEFT}
+                      y1={y}
+                      x2={CHART_WIDTH - PAD_RIGHT}
+                      y2={y}
+                      stroke={Colors.borderSubtle}
+                      strokeDasharray="4 4"
+                      strokeWidth={1}
+                    />
+                    <SvgText x={6} y={y + 4} fill={Colors.textMuted} fontSize={10}>
+                      {level}
+                    </SvgText>
+                  </React.Fragment>
+                );
+              })}
 
-      {pointsData.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>
-            Registra tu estado de ánimo hoy para ver tu gráfica de {rangeDays} días.
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.svgWrap}>
-          <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
-            {[1, 3, 5].map((level) => {
-              const y = PAD_TOP + plotH * (1 - (level - 1) / 4);
-              return (
-                <React.Fragment key={level}>
-                  <Line
-                    x1={PAD_LEFT}
-                    y1={y}
-                    x2={CHART_WIDTH - PAD_RIGHT}
-                    y2={y}
-                    stroke="#1E293B"
-                    strokeDasharray="4 4"
-                    strokeWidth={1}
-                  />
+              {pointsData.length > 1 && (
+                <Polyline
+                  points={polylinePoints}
+                  fill="none"
+                  stroke={Colors.accentCalm}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              )}
+
+              {pointsData.map((pt) => (
+                <Circle
+                  key={pt.id}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={4.5}
+                  fill={Colors.accentCalm}
+                  stroke={Colors.bgSurface}
+                  strokeWidth={2}
+                />
+              ))}
+
+              {pointsData.length > 0 && (
+                <>
                   <SvgText
-                    x={6}
-                    y={y + 4}
-                    fill="#64748B"
-                    fontSize={10}>
-                    {level}
-                  </SvgText>
-                </React.Fragment>
-              );
-            })}
-
-            {pointsData.length > 1 && (
-              <Polyline
-                points={polylinePoints}
-                fill="none"
-                stroke="#38BDF8"
-                strokeWidth={2.5}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            )}
-
-            {pointsData.map((pt) => (
-              <Circle
-                key={pt.id}
-                cx={pt.x}
-                cy={pt.y}
-                r={4.5}
-                fill="#38BDF8"
-                stroke="#0B1120"
-                strokeWidth={2}
-              />
-            ))}
-
-            {pointsData.length > 0 && (
-              <>
-                <SvgText
-                  x={pointsData[0].x}
-                  y={CHART_HEIGHT - 4}
-                  fill="#64748B"
-                  fontSize={10}
-                  textAnchor="middle">
-                  {pointsData[0].label}
-                </SvgText>
-                {pointsData.length > 1 && (
-                  <SvgText
-                    x={pointsData[pointsData.length - 1].x}
+                    x={pointsData[0].x}
                     y={CHART_HEIGHT - 4}
-                    fill="#64748B"
+                    fill={Colors.textMuted}
                     fontSize={10}
                     textAnchor="middle">
-                    {pointsData[pointsData.length - 1].label}
+                    {pointsData[0].label}
                   </SvgText>
-                )}
-              </>
-            )}
-          </Svg>
-        </View>
-      )}
-    </View>
+                  {pointsData.length > 1 && (
+                    <SvgText
+                      x={pointsData[pointsData.length - 1].x}
+                      y={CHART_HEIGHT - 4}
+                      fill={Colors.textMuted}
+                      fontSize={10}
+                      textAnchor="middle">
+                      {pointsData[pointsData.length - 1].label}
+                    </SvgText>
+                  )}
+                </>
+              )}
+            </Svg>
+          </View>
+        )}
+      </View>
+    </RetroCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#111827',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    gap: 12,
+  inner: {
+    gap: Spacing.three,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: Spacing.two,
   },
-  title: { color: '#F8FAFC', fontSize: 16, fontWeight: '700' },
+  title: {
+    ...Typography.displaySM,
+    color: Colors.textPrimary,
+  },
   toggleRow: {
     flexDirection: 'row',
-    backgroundColor: '#0B1120',
-    borderRadius: 999,
-    padding: 3,
-    gap: 4,
+    gap: Spacing.one,
   },
-  toggleBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
+  svgWrap: {
+    alignItems: 'center',
+    backgroundColor: Colors.bgBase,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    paddingVertical: Spacing.two,
   },
-  toggleBtnActive: { backgroundColor: '#38BDF8' },
-  toggleText: { color: '#94A3B8', fontSize: 12, fontWeight: '600' },
-  toggleTextActive: { color: '#0F172A' },
-  svgWrap: { alignItems: 'center' },
   emptyBox: {
     height: 100,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: Spacing.three,
+    backgroundColor: Colors.bgBase,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
   },
-  emptyText: { color: '#64748B', fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  emptyText: {
+    ...Typography.bodySM,
+    color: Colors.textMuted,
+    textAlign: 'center',
+  },
 });

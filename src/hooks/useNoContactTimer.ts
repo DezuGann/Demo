@@ -57,7 +57,6 @@ export function useNoContactTimer(startTimestamp?: string | null): NoContactTime
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    setNowMs(Date.now());
     const interval = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
