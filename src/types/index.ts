@@ -50,3 +50,12 @@ export interface RelapseLog {
   trigger_reason?: string;
   relapsed_at: string;
 }
+
+export interface ChatMessage {
+  id: string;
+  sender: 'user' | 'brote';
+  text: string;
+  mood?: 'welcome' | 'cheer' | 'calm' | 'milestone' | 'empathy' | 'proud' | 'curious' | 'reading' | 'thinking' | 'alert' | 'writing';
+  usedAi?: boolean;
+  createdAt: string;
+}

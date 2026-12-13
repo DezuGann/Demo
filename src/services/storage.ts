@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { MoodJournalEntry, RelapseLog, UserProfile } from '@/types';
+import { ChatMessage, MoodJournalEntry, RelapseLog, UserProfile } from '@/types';
 import { generateUuid } from '@/utils/uuid';
 
 const KEYS = {
@@ -8,6 +8,8 @@ const KEYS = {
   RELAPSE_LOGS: 'overit:relapse_logs',
   COMPLETED_TASKS: 'overit:completed_tasks',
   MOOD_ENTRIES: 'overit:mood_entries',
+  IMPULSES_OVERCOME: 'overit:impulses_overcome',
+  CHAT_MESSAGES: 'overit:chat_messages',
 } as const;
 
 export async function getUserProfile(): Promise<UserProfile | null> {
@@ -83,6 +85,35 @@ export async function saveMoodEntry(entry: MoodJournalEntry): Promise<MoodJourna
   return updated;
 }
 
+export async function getImpulsesOvercome(): Promise<number> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.IMPULSES_OVERCOME);
+    return raw ? Math.max(0, Number.parseInt(raw, 10) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function incrementImpulsesOvercome(): Promise<number> {
+  const next = (await getImpulsesOvercome()) + 1;
+  await AsyncStorage.setItem(KEYS.IMPULSES_OVERCOME, String(next));
+  return next;
+}
+
+export async function getChatMessages(): Promise<ChatMessage[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.CHAT_MESSAGES);
+    return raw ? (JSON.parse(raw) as ChatMessage[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveChatMessages(messages: ChatMessage[]): Promise<void> {
+  const trimmed = messages.slice(-30);
+  await AsyncStorage.setItem(KEYS.CHAT_MESSAGES, JSON.stringify(trimmed));
+}
+
 export async function clearAllLocalData(): Promise<void> {
   await AsyncStorage.multiRemove([
     KEYS.USER_PROFILE,
@@ -90,5 +121,7 @@ export async function clearAllLocalData(): Promise<void> {
     KEYS.RELAPSE_LOGS,
     KEYS.COMPLETED_TASKS,
     KEYS.MOOD_ENTRIES,
+    KEYS.IMPULSES_OVERCOME,
+    KEYS.CHAT_MESSAGES,
   ]);
 }
