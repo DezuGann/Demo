@@ -11,8 +11,19 @@ export interface BroteReply {
   text: string;
   mood: BroteMood;
   usedAi: boolean;
+  isCrisis?: boolean;
   followUps: QuickPromptOption[];
 }
+
+export const NIGHT_CHECKIN_PROMPTS: QuickPromptOption[] = [
+  { id: 'night_heavy', label: 'Día pesado', userText: 'Hoy fue un día pesado y tengo ansiedad.' },
+  { id: 'night_anxious', label: 'Mucha ansiedad', userText: 'Siento mucha ansiedad ahora antes de dormir.' },
+  { id: 'impulse', label: 'Quiero escribirle', userText: 'Tengo muchas ganas de escribirle ahora.' },
+  { id: 'good', label: 'Estuve en calma', userText: 'Hoy me sentí más tranquilo y en calma.' },
+];
+
+const CRISIS_PATTERN =
+  /\b(suicid|matarme|quitarme la vida|no quiero vivir|acabar con todo|hacerme dano|hacerme daño|cortarme|morirme|desaparecer para siempre)\b/i;
 
 export const INITIAL_QUICK_PROMPTS: QuickPromptOption[] = [
   { id: 'impulse', label: 'Quiero escribirle', userText: 'Tengo muchas ganas de escribirle ahora.' },
@@ -53,6 +64,30 @@ export function generateLocalBroteReply(
   const name = profile?.alias?.trim() || 'amigo';
   const normalized = input.toLowerCase();
   const anchor = getAnchorHint(profile);
+
+  if (CRISIS_PATTERN.test(normalized)) {
+    return {
+      text: `${name}, lo que estás sintiendo es muy fuerte y no tienes que atravesarlo solo/a. Yo soy solo una app de apoyo y no reemplazo ayuda humana real. Por favor, toca el botón de abajo para llamar a una línea gratuita de emergencia o a tu persona de confianza ahora mismo.`,
+      mood: 'empathy',
+      usedAi: false,
+      isCrisis: true,
+      followUps: [
+        { id: 'lonely', label: 'Respirar contigo', userText: 'Ayúdame a respirar un momento.' },
+      ],
+    };
+  }
+
+  if (promptId === 'night_heavy' || promptId === 'night_anxious') {
+    return {
+      text: `Gracias por contármelo, ${name}. En la noche la mente amplifica todo. Haz 3 exhalaciones lentas conmigo y deja el teléfono lejos de la cama hoy. Mañana será un día más claro.`,
+      mood: 'calm',
+      usedAi: false,
+      followUps: [
+        { id: 'anchor', label: 'Recordar mi ancla', userText: 'Recuerdame por que decidi soltar.' },
+        { id: 'good', label: 'Ya bajó un poco', userText: 'Ya me siento un poco más tranquilo.' },
+      ],
+    };
+  }
 
   if (
     promptId === 'impulse' ||
@@ -175,6 +210,11 @@ export async function askBroteCoach(params: {
   aiRemainingToday: number;
 }): Promise<BroteReply> {
   const { input, profile, streakDays, promptId, allowLightAi, aiRemainingToday } = params;
+
+  // Guardrail prioritario: crisis severa siempre recibe contención y contactos de emergencia
+  if (CRISIS_PATTERN.test(input)) {
+    return generateLocalBroteReply(input, profile, streakDays, promptId);
+  }
 
   // Los botones rápidos y casos sin IA configurada siempre van a 0 tokens
   if (promptId || !allowLightAi || !isLightAiConfigured || aiRemainingToday <= 0) {

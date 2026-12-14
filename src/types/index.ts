@@ -57,5 +57,16 @@ export interface ChatMessage {
   text: string;
   mood?: 'welcome' | 'cheer' | 'calm' | 'milestone' | 'empathy' | 'proud' | 'curious' | 'reading' | 'thinking' | 'alert' | 'writing';
   usedAi?: boolean;
+  isCrisis?: boolean;
   createdAt: string;
+}
+
+export interface StreakRewardProgress {
+  bestStreakDays: number;
+  unlockedMilestones: number[];
+  reminderEnabled: boolean;
+  reminderHour: number;
+  reminderMinute: number;
+  trustedContactName?: string;
+  trustedContactPhone?: string;
 }

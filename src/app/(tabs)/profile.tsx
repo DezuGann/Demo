@@ -5,6 +5,7 @@ import {
   Cloud,
   CloudRain,
   CloudSun,
+  PhoneCall,
   RotateCcw,
   Sun,
   SunMedium,
@@ -30,11 +31,13 @@ import { useBrote } from '@/context/BroteContext';
 import {
   clearAllLocalData,
   getMoodEntries,
+  getStreakProgress,
   getUserProfile,
   saveMoodEntry,
+  saveStreakProgress,
 } from '@/services/storage';
 import { syncMoodEntryToSupabase } from '@/services/supabase';
-import { MoodJournalEntry, UserProfile } from '@/types';
+import { MoodJournalEntry, StreakRewardProgress, UserProfile } from '@/types';
 import { generateUuid } from '@/utils/uuid';
 
 interface MoodLevelOption {
@@ -63,15 +66,36 @@ export default function ProfileScreen() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [journalText, setJournalText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [streakProgress, setStreakProgress] = useState<StreakRewardProgress | null>(null);
+  const [trustedName, setTrustedName] = useState('');
+  const [trustedPhone, setTrustedPhone] = useState('');
+  const [savedTrustedMsg, setSavedTrustedMsg] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([getUserProfile(), getMoodEntries()]).then(([p, m]) => {
+      Promise.all([getUserProfile(), getMoodEntries(), getStreakProgress()]).then(([p, m, s]) => {
         setProfile(p);
         setEntries(m);
+        setStreakProgress(s);
+        setTrustedName(s.trustedContactName ?? '');
+        setTrustedPhone(s.trustedContactPhone ?? '');
       });
     }, [])
   );
+
+  const handleSaveTrustedContact = async () => {
+    const base = streakProgress ?? (await getStreakProgress());
+    const updated: StreakRewardProgress = {
+      ...base,
+      trustedContactName: trustedName.trim() || undefined,
+      trustedContactPhone: trustedPhone.trim() || undefined,
+    };
+    await saveStreakProgress(updated);
+    setStreakProgress(updated);
+    setSavedTrustedMsg(true);
+    setTimeout(() => setSavedTrustedMsg(false), 2500);
+    think('Tu contacto de confianza quedó guardado para emergencias.', 'calm', 3500);
+  };
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -264,6 +288,37 @@ export default function ProfileScreen() {
             </View>
           )}
 
+          <RetroCard variant="default" padding="md">
+            <View style={styles.journalInner}>
+              <View style={styles.rowCenter}>
+                <PhoneCall size={16} color={Colors.accentAlert} />
+                <Text style={styles.cardTitle}>Contacto de confianza (Emergencia)</Text>
+              </View>
+              <TextInput
+                value={trustedName}
+                onChangeText={setTrustedName}
+                placeholder="Nombre (ej. Mamá, Mejor amigo)"
+                placeholderTextColor={Colors.textMuted}
+                style={styles.contactInput}
+              />
+              <TextInput
+                value={trustedPhone}
+                onChangeText={setTrustedPhone}
+                placeholder="Teléfono para llamada rápida"
+                placeholderTextColor={Colors.textMuted}
+                keyboardType="phone-pad"
+                style={styles.contactInput}
+              />
+              <RetroButton
+                variant="secondary"
+                size="sm"
+                fullWidth
+                onPress={handleSaveTrustedContact}>
+                {savedTrustedMsg ? 'Contacto guardado' : 'Guardar contacto de confianza'}
+              </RetroButton>
+            </View>
+          </RetroCard>
+
           <RetroButton
             variant="ghost"
             size="md"
@@ -394,5 +449,15 @@ const styles = StyleSheet.create({
     ...Typography.bodyMD,
     color: Colors.textSecondary,
     marginTop: Spacing.one,
+  },
+  contactInput: {
+    backgroundColor: Colors.bgBase,
+    borderWidth: 1,
+    borderColor: Colors.borderSubtle,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    color: Colors.textPrimary,
+    ...Typography.bodySM,
   },
 });

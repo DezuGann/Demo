@@ -1,5 +1,5 @@
-import { BookOpen, Clock, RefreshCw, Sparkles, Wind, X } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import { BookOpen, Clock, PhoneCall, RefreshCw, Sparkles, Wind, X } from 'lucide-react-native';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BreathingCircle } from '@/components/BreathingCircle';
+import { EmergencyHelpModal } from '@/components/EmergencyHelpModal';
 import { RetroCard, SectionHeader, TagChip } from '@/components/ui';
 import {
   DAILY_AFFIRMATIONS,
@@ -19,6 +20,8 @@ import {
 } from '@/constants/program30Days';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useBrote } from '@/context/BroteContext';
+import { getStreakProgress } from '@/services/storage';
+import { StreakRewardProgress } from '@/types';
 
 type CategoryFilter = 'all' | 'contacto_cero' | 'ansiedad' | 'autoestima';
 
@@ -37,6 +40,12 @@ export default function ResourcesScreen() {
   );
   const [activeArticle, setActiveArticle] = useState<ResourceArticle | null>(null);
   const [breathingVisible, setBreathingVisible] = useState(false);
+  const [emergencyVisible, setEmergencyVisible] = useState(false);
+  const [streakProgress, setStreakProgress] = useState<StreakRewardProgress | null>(null);
+
+  useEffect(() => {
+    getStreakProgress().then(setStreakProgress);
+  }, []);
 
   const filteredArticles = useMemo(() => {
     if (selectedCategory === 'all') return RESOURCE_ARTICLES;
@@ -82,6 +91,20 @@ export default function ResourcesScreen() {
               <Text style={styles.breathTitle}>Respiración guiada (60 seg)</Text>
               <Text style={styles.breathSubtitle}>
                 Ritmo 4-4-4 para bajar la ansiedad en cualquier momento.
+              </Text>
+            </View>
+          </View>
+        </RetroCard>
+
+        <RetroCard variant="elevated" padding="md" onPress={() => setEmergencyVisible(true)}>
+          <View style={styles.breathRow}>
+            <View style={[styles.breathIconWrap, { backgroundColor: Colors.accentAlertSoft }]}>
+              <PhoneCall size={20} color={Colors.accentAlert} />
+            </View>
+            <View style={styles.breathCopy}>
+              <Text style={styles.breathTitle}>Líneas de apoyo y emergencia</Text>
+              <Text style={styles.breathSubtitle}>
+                Teléfonos gratuitos 24/7 por país y tu contacto de confianza.
               </Text>
             </View>
           </View>
@@ -182,6 +205,13 @@ export default function ResourcesScreen() {
           </View>
         </SafeAreaView>
       </Modal>
+
+      <EmergencyHelpModal
+        visible={emergencyVisible}
+        onClose={() => setEmergencyVisible(false)}
+        trustedContactName={streakProgress?.trustedContactName}
+        trustedContactPhone={streakProgress?.trustedContactPhone}
+      />
     </SafeAreaView>
   );
 }

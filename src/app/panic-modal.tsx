@@ -1,25 +1,31 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { MessageCircleHeart, ShieldCheck, Wind, X } from 'lucide-react-native';
+import { MessageCircleHeart, PhoneCall, ShieldCheck, Wind, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BreathingCircle } from '@/components/BreathingCircle';
 import { BroteMascot } from '@/components/BroteMascot';
+import { EmergencyHelpModal } from '@/components/EmergencyHelpModal';
 import { RetroButton, RetroCard, TagChip } from '@/components/ui';
 import { Colors, PIXEL_FONT_BOLD, Radius, Spacing, Typography } from '@/constants/theme';
-import { getUserProfile } from '@/services/storage';
-import { UserProfile } from '@/types';
+import { getStreakProgress, getUserProfile } from '@/services/storage';
+import { StreakRewardProgress, UserProfile } from '@/types';
 
 export default function PanicModalScreen() {
   const router = useRouter();
   const [phase, setPhase] = useState<1 | 2 | 3>(1);
   const [brakeSeconds, setBrakeSeconds] = useState(5);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [emergencyVisible, setEmergencyVisible] = useState(false);
+  const [streakProgress, setStreakProgress] = useState<StreakRewardProgress | null>(null);
 
   useEffect(() => {
-    getUserProfile().then(setProfile);
+    Promise.all([getUserProfile(), getStreakProgress()]).then(([p, s]) => {
+      setProfile(p);
+      setStreakProgress(s);
+    });
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     }
@@ -128,9 +134,25 @@ export default function PanicModalScreen() {
               leftIcon={<MessageCircleHeart size={18} color={Colors.accentCalm} />}>
               Hablar con el Asistente IA
             </RetroButton>
+
+            <RetroButton
+              variant="ghost"
+              size="md"
+              fullWidth
+              onPress={() => setEmergencyVisible(true)}
+              leftIcon={<PhoneCall size={16} color={Colors.accentAlert} />}>
+              Necesito ayuda profesional ahora
+            </RetroButton>
           </View>
         </ScrollView>
       )}
+
+      <EmergencyHelpModal
+        visible={emergencyVisible}
+        onClose={() => setEmergencyVisible(false)}
+        trustedContactName={streakProgress?.trustedContactName}
+        trustedContactPhone={streakProgress?.trustedContactPhone}
+      />
     </SafeAreaView>
   );
 }

@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { CheckCircle2, Circle, ShieldAlert, Sparkles, X } from 'lucide-react-native';
+import { CheckCircle2, ChevronRight, Circle, Moon, ShieldAlert, Sparkles, X } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,20 +18,24 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BroteMascot } from '@/components/BroteMascot';
 import { NoContactTimer } from '@/components/NoContactTimer';
+import { PixelFlame } from '@/components/PixelFlame';
 import { RetroButton, RetroCard, SectionHeader, TagChip } from '@/components/ui';
 import { PROGRAM_30_DAYS } from '@/constants/program30Days';
+import { getFlameLevel, getNextFlameLevel } from '@/constants/streakRewards';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useBrote } from '@/context/BroteContext';
 import { useNoContactTimer } from '@/hooks/useNoContactTimer';
 import {
   getCompletedTaskIds,
+  getMoodEntries,
   getUserProfile,
   saveRelapseLog,
   saveUserProfile,
+  syncStreakMilestones,
   toggleTaskCompletion,
 } from '@/services/storage';
 import { syncRelapseToSupabase, syncTaskCompletionToSupabase } from '@/services/supabase';
-import { RelapseLog, UserProfile } from '@/types';
+import { RelapseLog, StreakRewardProgress, UserProfile } from '@/types';
 import { generateUuid } from '@/utils/uuid';
 
 const TRIGGER_PRESETS = [
@@ -53,16 +57,32 @@ export default function HomeScreen() {
   const [triggerNote, setTriggerNote] = useState('');
   const [savingRelapse, setSavingRelapse] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [streakProgress, setStreakProgress] = useState<StreakRewardProgress | null>(null);
+  const [hasMoodToday, setHasMoodToday] = useState(false);
 
   const timer = useNoContactTimer(profile?.no_contact_start);
 
   useFocusEffect(
     useCallback(() => {
       setNowMs(Date.now());
-      Promise.all([getUserProfile(), getCompletedTaskIds()])
-        .then(([loadedProfile, completedIds]) => {
+      Promise.all([getUserProfile(), getCompletedTaskIds(), getMoodEntries()])
+        .then(async ([loadedProfile, completedIds, moodEntries]) => {
           setProfile(loadedProfile);
           setCompletedTaskIds(completedIds);
+
+          const todayStr = new Date().toISOString().split('T')[0];
+          setHasMoodToday(moodEntries.some((e) => e.created_at.startsWith(todayStr)));
+
+          const days = loadedProfile
+            ? Math.max(
+                0,
+                Math.floor(
+                  (Date.now() - new Date(loadedProfile.no_contact_start).getTime()) / 86400000
+                )
+              )
+            : 0;
+          const synced = await syncStreakMilestones(days);
+          setStreakProgress(synced);
         })
         .finally(() => setLoadingProfile(false));
     }, [])
@@ -184,6 +204,52 @@ export default function HomeScreen() {
             timer={timer}
             onPressRelapse={() => setRelapseModalVisible(true)}
           />
+
+          {(() => {
+            const flame = getFlameLevel(timer.days);
+            const next = getNextFlameLevel(timer.days);
+            const best = Math.max(streakProgress?.bestStreakDays ?? 0, timer.days);
+            return (
+              <RetroCard
+                variant="pixel"
+                padding="md"
+                onPress={() => router.push('/streak' as never)}>
+                <View style={styles.flameRow}>
+                  <PixelFlame level={flame} size={46} />
+                  <View style={styles.flameInfo}>
+                    <Text style={styles.flameEyebrow}>
+                      LLAMA NIVEL {flame.levelNumber} • RÉCORD {best}D
+                    </Text>
+                    <Text style={styles.flameTitle}>{flame.name}</Text>
+                    <Text style={styles.flameSub}>
+                      {next
+                        ? `Siguiente premio a los ${next.minDays} días`
+                        : 'Evolución máxima alcanzada'}
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} color={Colors.textSecondary} />
+                </View>
+              </RetroCard>
+            );
+          })()}
+
+          {new Date(nowMs).getHours() >= 22 && !hasMoodToday && (
+            <RetroCard
+              variant="elevated"
+              padding="md"
+              onPress={() => router.push('/(tabs)/chat?checkin=night' as never)}>
+              <View style={styles.flameRow}>
+                <Moon size={22} color={Colors.accentCalm} />
+                <View style={styles.flameInfo}>
+                  <Text style={styles.flameTitle}>¿Cómo te sentiste hoy?</Text>
+                  <Text style={styles.flameSub}>
+                    Brote te espera para cerrar la noche con calma.
+                  </Text>
+                </View>
+                <ChevronRight size={18} color={Colors.accentCalm} />
+              </View>
+            </RetroCard>
+          )}
 
           <RetroCard variant="elevated" padding="md">
             <View style={styles.challengeInner}>
@@ -383,6 +449,30 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.borderSubtle,
     backgroundColor: Colors.bgBase,
+  },
+  flameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  flameInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  flameEyebrow: {
+    ...Typography.displayXS,
+    color: Colors.accentWarm,
+    fontSize: 9,
+  },
+  flameTitle: {
+    ...Typography.displaySM,
+    color: Colors.textPrimary,
+    fontSize: 13,
+  },
+  flameSub: {
+    ...Typography.bodySM,
+    color: Colors.textSecondary,
+    fontSize: 11,
   },
   panicButton: {
     backgroundColor: Colors.accentAlertSoft,

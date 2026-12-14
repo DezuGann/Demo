@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ChatMessage, MoodJournalEntry, RelapseLog, UserProfile } from '@/types';
+import { REWARD_MILESTONE_DAYS } from '@/constants/streakRewards';
+import {
+  ChatMessage,
+  MoodJournalEntry,
+  RelapseLog,
+  StreakRewardProgress,
+  UserProfile,
+} from '@/types';
 import { generateUuid } from '@/utils/uuid';
 
 const KEYS = {
@@ -10,7 +17,16 @@ const KEYS = {
   MOOD_ENTRIES: 'overit:mood_entries',
   IMPULSES_OVERCOME: 'overit:impulses_overcome',
   CHAT_MESSAGES: 'overit:chat_messages',
+  STREAK_PROGRESS: 'overit:streak_progress',
 } as const;
+
+const DEFAULT_STREAK_PROGRESS: StreakRewardProgress = {
+  bestStreakDays: 0,
+  unlockedMilestones: [],
+  reminderEnabled: true,
+  reminderHour: 23,
+  reminderMinute: 30,
+};
 
 export async function getUserProfile(): Promise<UserProfile | null> {
   try {
@@ -114,6 +130,40 @@ export async function saveChatMessages(messages: ChatMessage[]): Promise<void> {
   await AsyncStorage.setItem(KEYS.CHAT_MESSAGES, JSON.stringify(trimmed));
 }
 
+export async function getStreakProgress(): Promise<StreakRewardProgress> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.STREAK_PROGRESS);
+    if (!raw) return DEFAULT_STREAK_PROGRESS;
+    return { ...DEFAULT_STREAK_PROGRESS, ...(JSON.parse(raw) as Partial<StreakRewardProgress>) };
+  } catch {
+    return DEFAULT_STREAK_PROGRESS;
+  }
+}
+
+export async function saveStreakProgress(progress: StreakRewardProgress): Promise<void> {
+  await AsyncStorage.setItem(KEYS.STREAK_PROGRESS, JSON.stringify(progress));
+}
+
+export async function syncStreakMilestones(currentDays: number): Promise<StreakRewardProgress> {
+  const current = await getStreakProgress();
+  const nextBest = Math.max(current.bestStreakDays, currentDays);
+  const newlyUnlocked = REWARD_MILESTONE_DAYS.filter(
+    (m) => currentDays >= m && !current.unlockedMilestones.includes(m)
+  );
+
+  if (nextBest === current.bestStreakDays && newlyUnlocked.length === 0) {
+    return current;
+  }
+
+  const updated: StreakRewardProgress = {
+    ...current,
+    bestStreakDays: nextBest,
+    unlockedMilestones: [...current.unlockedMilestones, ...newlyUnlocked].sort((a, b) => a - b),
+  };
+  await saveStreakProgress(updated);
+  return updated;
+}
+
 export async function clearAllLocalData(): Promise<void> {
   await AsyncStorage.multiRemove([
     KEYS.USER_PROFILE,
@@ -123,5 +173,6 @@ export async function clearAllLocalData(): Promise<void> {
     KEYS.MOOD_ENTRIES,
     KEYS.IMPULSES_OVERCOME,
     KEYS.CHAT_MESSAGES,
+    KEYS.STREAK_PROGRESS,
   ]);
 }

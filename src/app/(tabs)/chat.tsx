@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect } from 'expo-router';
-import { Flame, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Flame, PhoneCall, Send, ShieldAlert, ShieldCheck, Sparkles, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BROTE_SPRITES, type BroteMood } from '@/components/BroteMascot';
+import { EmergencyHelpModal } from '@/components/EmergencyHelpModal';
 import { RetroButton, RetroCard, SectionHeader, TagChip } from '@/components/ui';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useBrote } from '@/context/BroteContext';
@@ -26,23 +27,26 @@ import {
   DAILY_LIGHT_AI_LIMIT,
   INITIAL_QUICK_PROMPTS,
   isLightAiConfigured,
+  NIGHT_CHECKIN_PROMPTS,
   QuickPromptOption,
 } from '@/services/broteCoach';
 import {
   getChatMessages,
   getImpulsesOvercome,
+  getStreakProgress,
   getUserProfile,
   incrementImpulsesOvercome,
   saveChatMessages,
   saveUserProfile,
 } from '@/services/storage';
-import { ChatMessage, UserProfile } from '@/types';
+import { ChatMessage, StreakRewardProgress, UserProfile } from '@/types';
 import { generateUuid } from '@/utils/uuid';
 
 const MILESTONES = [1, 3, 7, 14, 30];
 
 export default function ChatScreen() {
   const { think } = useBrote();
+  const { checkin } = useLocalSearchParams<{ checkin?: string }>();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -55,32 +59,55 @@ export default function ChatScreen() {
   const [unsentMode, setUnsentMode] = useState(false);
   const [unsentDraft, setUnsentDraft] = useState('');
   const [useLightAi, setUseLightAi] = useState(isLightAiConfigured);
+  const [emergencyVisible, setEmergencyVisible] = useState(false);
+  const [streakProgress, setStreakProgress] = useState<StreakRewardProgress | null>(null);
+  const nightPromptInjectedRef = useRef(false);
 
   const timer = useNoContactTimer(profile?.no_contact_start);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([getUserProfile(), getChatMessages(), getImpulsesOvercome()]).then(
-        ([loadedProfile, savedMsgs, impulses]) => {
-          setProfile(loadedProfile);
-          setImpulsesOvercome(impulses);
+      Promise.all([
+        getUserProfile(),
+        getChatMessages(),
+        getImpulsesOvercome(),
+        getStreakProgress(),
+      ]).then(([loadedProfile, savedMsgs, impulses, sProgress]) => {
+        setProfile(loadedProfile);
+        setImpulsesOvercome(impulses);
+        setStreakProgress(sProgress);
 
-          if (savedMsgs.length > 0) {
-            setMessages(savedMsgs);
-          } else {
-            const name = loadedProfile?.alias?.trim() || 'amigo';
-            const welcomeMsg: ChatMessage = {
-              id: generateUuid(),
-              sender: 'brote',
-              mood: 'welcome',
-              text: `Hola ${name}, estoy aqui contigo. Como te sientes en este momento? Toca una opcion o escribeme corto.`,
-              createdAt: new Date().toISOString(),
-            };
-            setMessages([welcomeMsg]);
-          }
+        const name = loadedProfile?.alias?.trim() || 'amigo';
+        let baseMsgs = savedMsgs;
+
+        if (baseMsgs.length === 0) {
+          const welcomeMsg: ChatMessage = {
+            id: generateUuid(),
+            sender: 'brote',
+            mood: 'welcome',
+            text: `Hola ${name}, estoy aqui contigo. Como te sientes en este momento? Toca una opcion o escribeme corto.`,
+            createdAt: new Date().toISOString(),
+          };
+          baseMsgs = [welcomeMsg];
         }
-      );
-    }, [])
+
+        if (checkin === 'night' && !nightPromptInjectedRef.current) {
+          nightPromptInjectedRef.current = true;
+          const nightMsg: ChatMessage = {
+            id: generateUuid(),
+            sender: 'brote',
+            mood: 'calm',
+            text: `Buenas noches, ${name}. Como te sentiste hoy? Cuentame tu dia o elige como va tu mente ahora para bajar la ansiedad antes de dormir.`,
+            createdAt: new Date().toISOString(),
+          };
+          baseMsgs = [...baseMsgs, nightMsg];
+          setQuickPrompts(NIGHT_CHECKIN_PROMPTS);
+          saveChatMessages(baseMsgs);
+        }
+
+        setMessages(baseMsgs);
+      });
+    }, [checkin])
   );
 
   const aiRemainingToday = useMemo(() => {
@@ -133,6 +160,7 @@ export default function ChatScreen() {
         text: reply.text,
         mood: reply.mood,
         usedAi: reply.usedAi,
+        isCrisis: reply.isCrisis,
         createdAt: new Date().toISOString(),
       };
 
@@ -237,6 +265,14 @@ export default function ChatScreen() {
                 0 TOKENS • OFFLINE
               </TagChip>
             )}
+
+            <TagChip
+              variant="alert"
+              size="sm"
+              onPress={() => setEmergencyVisible(true)}
+              leftIcon={<ShieldAlert size={12} color={Colors.accentAlert} />}>
+              Emergencia
+            </TagChip>
           </View>
 
           {/* Huerto / Hitos de racha */}
@@ -301,6 +337,16 @@ export default function ChatScreen() {
                     ) : null}
                   </View>
                   <Text style={styles.broteText}>{msg.text}</Text>
+                  {msg.isCrisis ? (
+                    <Pressable
+                      onPress={() => setEmergencyVisible(true)}
+                      style={styles.crisisBtn}>
+                      <PhoneCall size={14} color={Colors.textInverse} />
+                      <Text style={styles.crisisBtnText}>
+                        Ver líneas de ayuda y emergencia
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             );
@@ -396,6 +442,13 @@ export default function ChatScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      <EmergencyHelpModal
+        visible={emergencyVisible}
+        onClose={() => setEmergencyVisible(false)}
+        trustedContactName={streakProgress?.trustedContactName}
+        trustedContactPhone={streakProgress?.trustedContactPhone}
+      />
     </SafeAreaView>
   );
 }
@@ -594,5 +647,21 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
     transform: [{ scale: 0.97 }],
+  },
+  crisisBtn: {
+    marginTop: Spacing.two,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.accentAlert,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
+  },
+  crisisBtnText: {
+    ...Typography.displayXS,
+    color: Colors.textInverse,
+    fontSize: 10,
   },
 });

@@ -3,10 +3,12 @@ import {
   Silkscreen_700Bold,
   useFonts,
 } from '@expo-google-fonts/silkscreen';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BroteFloatingCompanion } from '@/components/BroteFloatingCompanion';
@@ -31,6 +33,7 @@ const OverItTheme = {
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const router = useRouter();
   const [fontsLoaded, fontError] = useFonts({
     Silkscreen_400Regular,
     Silkscreen_700Bold,
@@ -42,6 +45,17 @@ export default function RootLayout() {
       SplashScreen.hideAsync().catch(() => { });
     }
   }, [fontsLoaded, fontError]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const route = response.notification.request.content.data?.route;
+      if (typeof route === 'string') {
+        router.push(route as '/(tabs)/chat');
+      }
+    });
+    return () => sub.remove();
+  }, [router]);
 
   if (!fontsLoaded && !fontError) {
     return null;
@@ -60,6 +74,10 @@ export default function RootLayout() {
               <Stack.Screen
                 name="panic-modal"
                 options={{ presentation: 'fullScreenModal', animation: 'fade' }}
+              />
+              <Stack.Screen
+                name="streak"
+                options={{ animation: 'slide_from_right' }}
               />
             </Stack>
             <BroteFloatingCompanion />
